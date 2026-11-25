@@ -1,0 +1,10 @@
+.venv/
+paddlers_env/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+.DS_Store
+.model-cache/
+weights/
+outputs/
