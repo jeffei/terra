@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>高级应用工作台 · 星图观测</title><link rel="stylesheet" href="style.css?v=16"><link rel="stylesheet" href="vendor/leaflet/leaflet.css"><link rel="stylesheet" href="advanced.css?v=3"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>高级应用工作台 · 星图观测</title><link rel="stylesheet" href="style.css?v=17"><link rel="stylesheet" href="vendor/leaflet/leaflet.css"><link rel="stylesheet" href="advanced.css?v=3"><link rel="stylesheet" href="workspace.css"></head>
 <body><script src="river-methods.js"></script><script src="header.js" data-advanced></script>
 <main class="advanced">
   <div class="adv-topbar">
@@ -38,7 +38,7 @@
         <div class="advanced-grid">
           <section class="viewer">
             <div class="bar"><h2>解译视图</h2><button id="zoom" class="secondary" aria-pressed="false">原始大小</button><label>分类透明度 <input id="opacity" type="range" min="0" max="100" value="45"></label></div>
-            <div class="stage"><canvas id="view" aria-label="影像与交互提示点"></canvas></div><div id="caption"></div><small id="result-model"></small><p role="status" id="status"></p>
+            <div class="stage"><div id="stage-empty"><h3>载入影像开始解译</h3><div class="buttons"><button class="primary" id="empty-file">选择本地影像</button><button class="secondary" id="empty-sample">载入南汇样例</button></div></div><canvas hidden id="view" aria-label="影像与交互提示点"></canvas></div><div id="caption"></div><small id="result-model"></small><p role="status" id="status"></p>
           </section>
           <aside>
             <section><h2>载入影像</h2><label class="upload">选择本地影像<input id="file" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="map-input" class="secondary">从卫星地图截取</button><button id="sample" class="secondary">使用上海南汇卫星影像</button><p>RGB · JPG / PNG / WebP · 长边 ≤ 4096 px，≤ 20 MB</p></section>
@@ -75,12 +75,12 @@
               <button id="scd-load-sample" class="secondary">载入所选样例</button>
               <div class="scd-slot-group">
                 <label class="upload">上传前期 T1<input id="scd-file-t1" type="file" accept="image/jpeg,image/png,image/webp"></label>
-                <button id="scd-map-t1" class="secondary">🛰 地图截取 T1</button>
+                <button id="scd-map-t1" class="secondary">地图截取 T1</button>
                 <small id="scd-meta-t1" class="scd-slot-meta">未载入影像</small>
               </div>
               <div class="scd-slot-group">
                 <label class="upload">上传后期 T2<input id="scd-file-t2" type="file" accept="image/jpeg,image/png,image/webp"></label>
-                <button id="scd-map-t2" class="secondary">🛰 地图截取 T2</button>
+                <button id="scd-map-t2" class="secondary">地图截取 T2</button>
                 <small id="scd-meta-t2" class="scd-slot-meta">未载入影像</small>
               </div>
               <label>地面分辨率标定 (m/px，选填)<input id="scd-gsd" type="number" min="0.01" max="1000" step="0.01" placeholder="地图/LEVIR 自动带入，如 0.5"></label>

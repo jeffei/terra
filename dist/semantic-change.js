@@ -654,7 +654,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
       const locBtn = document.createElement('button');
       locBtn.type = 'button';
       locBtn.className = 'cd-btn-mini focus-btn';
-      locBtn.textContent = '🔍 定位高亮';
+      locBtn.textContent = '定位高亮';
       locBtn.onclick = () => {
         focusedId = r.id;
         renderStage();

@@ -8,15 +8,19 @@ function setActiveNav(selector){
   const target=document.querySelector(selector);
   if(target)target.classList.add('on');
 }
-function showHome(scrollTop=true){
+function showLanding(hash){
+  const capabilities = hash === '#caps';
+  el('overview').hidden = capabilities;
+  el('caps').hidden = !capabilities;
+  el('view-name').textContent = capabilities ? '能力中心' : '平台总览';
   destroyMapStudio();
   root.hidden=true;
   if(caseView)caseView.hidden=true;
   document.querySelector('main').hidden=false;
-  setActiveNav('header nav a[href="#top"]');
-  if(scrollTop)window.scrollTo(0,0);
+  setActiveNav('header nav a[href="'+hash+'"]');
+  window.scrollTo(0,0);
 }
-const names=['变化监测','地物分类','目标检测','场景识别','🛰 卫星地图'];
+const names=['变化监测','地物分类','目标检测','场景识别','卫星地图'];
 let models=[[],[],[],[]], modelCatalog=[];
 let stagedCdImages=[null,null], stagedCdFiles=[null,null];
 let mapSavedCenter={lat:30.8975,lng:121.9330,zoom:13};
@@ -99,7 +103,7 @@ function openImageLightbox(items, startIndex = 0) {
   lightboxDialog.innerHTML = `
     <div class="lightbox-header">
       <div class="lightbox-title-wrap">
-        <span class="ready-badge">🔍 输入影像放大查看</span>
+        <span class="ready-badge">输入影像放大查看</span>
         <div class="lightbox-meta" id="lb-meta"></div>
       </div>
       <div class="lightbox-header-right">
@@ -346,7 +350,6 @@ function updateUploadBoxes() {
       const thumbWrap = document.createElement('button');
       thumbWrap.type = 'button';
       thumbWrap.className = 'upload-thumb-wrap';
-      thumbWrap.title = '点击弹窗放大查看原图';
       thumbWrap.setAttribute('aria-label', `放大查看 ${labels[i]}`);
       const thumb = document.createElement('img');
       thumb.className = 'upload-thumb';
@@ -360,7 +363,7 @@ function updateUploadBoxes() {
       thumb.alt = labels[i];
       const zoomBadge = document.createElement('span');
       zoomBadge.className = 'upload-thumb-zoom';
-      zoomBadge.textContent = '🔍';
+      zoomBadge.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>';
       thumbWrap.append(thumb, zoomBadge);
 
       const openZoom = (e) => {
@@ -389,13 +392,11 @@ function updateUploadBoxes() {
         ${task === 0 ? '<span class="upload-dimensions">采集日期 · ' + (images[i].sourceInfo?.acquisitionDate || '待核实') + '</span>' : ''}
         ${geoSummary ? '<span class="upload-dimensions geo-tag">' + htmlText(geoSummary) + '</span>' : ''}
         <div class="upload-actions">
-          <button type="button" class="upload-action-btn zoom-btn">放大查看</button>
           <button type="button" class="upload-action-btn change-btn">更换文件</button>
           <button type="button" class="upload-action-btn danger remove-btn">移除</button>
         </div>
       `;
 
-      meta.querySelector('.zoom-btn').onclick = openZoom;
       meta.querySelector('.change-btn').onclick = (e) => {
         e.stopPropagation();
         fileInput.click();
@@ -471,78 +472,7 @@ function clearOutput() {
 
   updateUploadBoxes();
 
-  const requiredCount = (task === 0 ? 2 : 1);
-  const readyCount = images.filter(Boolean).length;
-
-  if (readyCount === requiredCount) {
-    const card = document.createElement('div');
-    card.className = 'ready-standby-card';
-
-    const selectEl = el('model-select');
-    const modelName = selectEl?.selectedOptions?.[0]?.textContent || models[task]?.[0]?.[1] || '当前所选模型';
-
-    let specsHtml = '';
-    if (task === 0) {
-      const matchSize = images[0].naturalWidth === images[1].naturalWidth && images[0].naturalHeight === images[1].naturalHeight;
-      const geo = getEffectiveGeoMeta();
-      const geoText = geo?.bounds
-        ? `WGS-84 坐标已绑定 · ~${((geo.gsdMetersX + geo.gsdMetersY) / 2).toFixed(2)} m/px`
-        : (geo?.gsdMetersX ? `${geo.gsdMetersX} m/px · 可计算真实面积 (㎡/亩)` : '未标定（仅输出像素面积）');
-      specsHtml = `
-        <div class="ready-specs-grid">
-          <div class="ready-spec-item">
-            <span class="ready-spec-k">前期基准 (T1)</span>
-            <b class="ready-spec-v" title="${htmlText(files[0])}">${htmlText(files[0])} (${images[0].naturalWidth}×${images[0].naturalHeight})</b>
-          </div>
-          <div class="ready-spec-item">
-            <span class="ready-spec-k">后期现势 (T2)</span>
-            <b class="ready-spec-v" title="${htmlText(files[1])}">${htmlText(files[1])} (${images[1].naturalWidth}×${images[1].naturalHeight})</b>
-          </div>
-          <div class="ready-spec-item">
-            <span class="ready-spec-k">执行模型</span>
-            <b class="ready-spec-v">${modelName}</b>
-          </div>
-          <div class="ready-spec-item">
-            <span class="ready-spec-k">几何配准校验</span>
-            <b class="ready-spec-v ${matchSize ? 'success' : 'warn'}">${matchSize ? '尺寸一致 · 配准待人工确认' : '尺寸不同 · 请先配准后上传'}</b>
-          </div>
-          <div class="ready-spec-item" style="grid-column:1/-1">
-            <span class="ready-spec-k">空间坐标与物理面积标定</span>
-            <b class="ready-spec-v ${geo ? 'success' : ''}">${geoText}</b>
-          </div>
-        </div>
-      `;
-    } else {
-      specsHtml = `
-        <div class="ready-specs-grid">
-          <div class="ready-spec-item">
-            <span class="ready-spec-k">待解译影像</span>
-            <b class="ready-spec-v" title="${htmlText(files[0])}">${htmlText(files[0])} (${images[0].naturalWidth}×${images[0].naturalHeight})</b>
-          </div>
-          <div class="ready-spec-item">
-            <span class="ready-spec-k">执行模型</span>
-            <b class="ready-spec-v">${modelName}</b>
-          </div>
-        </div>
-      `;
-    }
-
-    card.innerHTML = `
-      <div class="ready-badge">● 影像材料已就绪</div>
-      <h3>${task === 0 ? '双时相影像已装载 · 等待开始分析' : '遥感影像已装载 · 等待开始分析'}</h3>
-      <p class="ready-desc">${task === 0 ? '已在左侧选择框载入前期基准与后期现势影像。请在左侧面板核对模型并点击「开始分析」运行检测。' : '影像已在左侧装载完毕，请在左侧面板点击「开始分析」运行检测。'}</p>
-      ${specsHtml}
-      <div class="ready-guide-box">
-        <span class="ready-guide-arrow">←</span>
-        <span>请在左侧面板确认模型配置，并点击<strong>「开始分析」</strong>启动解译</span>
-      </div>
-    `;
-
-    area.append(card);
-  } else {
-    area.innerHTML = '<div class="empty-result"><span>◎</span><h3>等待分析影像</h3><p>在左侧选择示例材料或上传本地遥感影像后开始分析。</p></div>';
-  }
-
+  root.querySelector('.lab-output').hidden = true;
   el('exports').hidden = true;
   downloadUrls.forEach(URL.revokeObjectURL);
   downloadUrls = [];
@@ -626,12 +556,12 @@ function render(opts = {}){
   revision++;
   images=[];files=[];inputRevisions=[];
 
-  const topHtml = '<div class="lab-top"><div><div class="eyebrow">遥感解译</div><h2>'+names[task]+' · '+(task===4?'在线卫星截取与分发':'解译工作台')+'</h2></div><button id="back-home" class="secondary">返回总览</button></div><div class="lab-tabs">'+names.map((name,i)=>'<button data-task="'+i+'" class="'+(i===task?'active':'')+'">'+name+'</button>').join('')+'</div>';
+  const topHtml = '<div class="lab-top"><div><div class="eyebrow">遥感解译</div><h2>'+names[task]+' · '+(task===4?'在线卫星截取与分发':'解译工作台')+'</h2></div><button id="back-home" class="secondary">返回总览</button></div><div class="lab-tabs">'+names.slice(0,4).map((name,i)=>'<button data-task="'+i+'" class="'+(i===task?'active':'')+'">'+name+'</button>').join('')+'</div>';
 
   if (task === 4) {
     setActiveNav('#navmap');
     root.innerHTML = topHtml + '<div id="map-studio-root"></div>';
-    el('back-home').onclick=()=>showHome(true);
+    el('back-home').onclick=()=>navigateLanding('#top');
     root.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>{if(loading)return;task=Number(b.dataset.task);render()});
     renderMapStudio(el('map-studio-root'), {
       defaultTarget: mapDefaultTarget,
@@ -643,7 +573,7 @@ function render(opts = {}){
   }
   setActiveNav('header nav a[href="#caps"]');
 
-  root.innerHTML=topHtml+'<div class="lab-grid"><section class="lab-config"><label for="model-select">选择模型</label><select id="model-select">'+models[task].map(([value,name])=>'<option value="'+value+'">'+name+'</option>').join('')+'</select><p class="model-note"></p><details class="method-list"><summary>其他机构方法 · 待接入评估</summary>'+methodList(task)+'</details><h3>示例材料</h3><div class="sample-list">'+samples[task].map((s,i)=>'<div class="sample-item"><button data-sample="'+i+'"><img src="'+s.files[0]+'" alt=""><span>'+s.name+'</span></button><span class="downloads">'+s.files.map((url,j)=>'<a href="'+url+'" download>下载'+(s.files.length>1?['前期','后期'][j]:'样例')+'</a>').join('')+'</span></div>').join('')+'</div><div class="upload-section-head"><h3>上传你的影像</h3><button type="button" id="open-map-picker" class="secondary map-pick-btn">🛰 从卫星地图截取</button></div><p class="meta">支持本地上传（JPG / PNG / WebP，≤ 20 MB）或直接从在线卫星地图截取区域，本机 CPU 推理。</p><div class="uploads"></div><button class="primary run" id="run-analysis" disabled>开始分析</button><p id="run-status" role="status" aria-live="polite"></p><p class="meta">PaddleRS 模型均已内置本地权重，无需等待在线下载；切换通用 HF 对比模型首次使用将拉取缓存。</p></section><section class="lab-output"><div class="result-title"><h3>分析结果</h3><span>后端 CPU 推理</span></div><div id="analysis-result"></div><div id="exports" hidden><button id="export-png" class="secondary">下载结果图 PNG</button><button id="export-json" class="secondary">下载结果 JSON</button></div></section></div><p class="asset-source">内置基准数据集 · LEVIR-CD+ / AirChange（变化检测）· iSAID / RSSEG / LoveDA（地物分类）· RSOD（目标检测）· UC Merced 21类（场景识别）· 参考 PaddleCV-SIG GeoView 架构。<a target="_blank" rel="noopener" href="https://github.com/PaddleCV-SIG/GeoView">查看 GeoView 项目 ↗</a></p>';
+  root.innerHTML=topHtml+'<div class="lab-grid"><section class="lab-config"><label for="model-select">选择模型</label><select id="model-select">'+models[task].map(([value,name])=>'<option value="'+value+'">'+name+'</option>').join('')+'</select><p class="model-note"></p><details class="method-list"><summary>其他机构方法 · 待接入评估</summary>'+methodList(task)+'</details><h3>示例材料</h3><div class="sample-list">'+samples[task].map((s,i)=>'<div class="sample-item"><button data-sample="'+i+'"><img src="'+s.files[0]+'" alt=""><span>'+s.name+'</span></button><span class="downloads">'+s.files.map((url,j)=>'<a href="'+url+'" download>下载'+(s.files.length>1?['前期','后期'][j]:'样例')+'</a>').join('')+'</span></div>').join('')+'</div><div class="upload-section-head"><h3>上传你的影像</h3><button type="button" id="open-map-picker" class="secondary map-pick-btn">从卫星地图截取</button></div><p class="meta">支持本地上传（JPG / PNG / WebP，≤ 20 MB）或直接从在线卫星地图截取区域，本机 CPU 推理。</p><div class="uploads"></div><button class="primary run" id="run-analysis" disabled>开始分析</button><p id="run-status" role="status" aria-live="polite"></p><p class="meta">PaddleRS 模型均已内置本地权重，无需等待在线下载；切换通用 HF 对比模型首次使用将拉取缓存。</p></section><section class="lab-output" hidden><div class="result-title"><h3>分析结果</h3><span>后端 CPU 推理</span></div><div id="analysis-result"></div><div id="exports" hidden><button id="export-png" class="secondary">下载结果图 PNG</button><button id="export-json" class="secondary">下载结果 JSON</button></div></section></div><p class="asset-source">内置基准数据集 · LEVIR-CD+ / AirChange（变化检测）· iSAID / RSSEG / LoveDA（地物分类）· RSOD（目标检测）· UC Merced 21类（场景识别）· 参考 PaddleCV-SIG GeoView 架构。<a target="_blank" rel="noopener" href="https://github.com/PaddleCV-SIG/GeoView">查看 GeoView 项目 ↗</a></p>';
   const select = el('model-select');
   for (const option of select.options) {
     const info = modelCatalog.find(item => item.id === option.value);
@@ -685,7 +615,7 @@ function render(opts = {}){
   updateModelNote();
   clearOutput();
   updateControls();
-  el('back-home').onclick=()=>showHome(true);
+  el('back-home').onclick=()=>navigateLanding('#top');
   root.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>{if(loading)return;task=Number(b.dataset.task);render()});
   root.querySelectorAll('[data-sample]').forEach(b=>b.onclick=()=>{if(!loading)loadSample(Number(b.dataset.sample))});
   el('open-map-picker').onclick=()=>{
@@ -993,7 +923,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
           ctx.strokeRect(px + 12, py - 12, 85, 20);
           ctx.fillStyle = '#6de6e9';
           ctx.font = 'bold 10px monospace';
-          ctx.fillText(`📍[${syncPin.x}, ${syncPin.y}]`, px + 16, py + 2);
+          ctx.fillText(`[${syncPin.x}, ${syncPin.y}]`, px + 16, py + 2);
         }
 
         // 2. Draw hover crosshair
@@ -1222,7 +1152,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
       g1.className = 'cd-subbar-group';
       const invertBtn = document.createElement('button');
       invertBtn.className = 'cd-btn-pill';
-      invertBtn.textContent = '🔄 交换前后图层';
+      invertBtn.textContent = '交换前后图层';
       invertBtn.onclick = () => {
         curtainInverted = !curtainInverted;
         renderCurtainStage();
@@ -1238,7 +1168,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
 
       const hint = document.createElement('span');
       hint.className = 'cd-subbar-hint';
-      hint.textContent = '💡 拖动中线左右滑动，核验同一地理位置建筑“无到有”或“拆除”的真实演变';
+      hint.textContent = '拖动中线左右滑动，核验同一地理位置建筑“无到有”或“拆除”的真实演变';
       subBar.append(g1, hint);
 
     } else if (activeMode === 'sync') {
@@ -1265,7 +1195,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
 
       const hint = document.createElement('span');
       hint.className = 'cd-subbar-hint';
-      hint.textContent = '💡 移动鼠标三屏十字准星联动，点击任意视窗可锁定协同标记点';
+      hint.textContent = '移动鼠标三屏十字准星联动，点击任意视窗可锁定协同标记点';
       subBar.append(g1, hint);
 
     } else if (activeMode === 'blink') {
@@ -1300,7 +1230,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
 
       const holdBtn = document.createElement('button');
       holdBtn.className = 'cd-btn-pill';
-      holdBtn.textContent = '🔘 按住查看前期';
+      holdBtn.textContent = '按住查看前期';
       holdBtn.onpointerdown = () => {
         clearInterval(blinkTimer);
         blinkIsPost = false;
@@ -1317,7 +1247,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
       g1.append(playBtn, ...speedBtns, holdBtn);
       const hint = document.createElement('span');
       hint.className = 'cd-subbar-hint';
-      hint.textContent = '💡 频闪利用人眼视觉暂留瞬间捕捉细微差异';
+      hint.textContent = '频闪利用人眼视觉暂留瞬间捕捉细微差异';
       subBar.append(g1, hint);
 
     } else if (activeMode === 'overlay') {
@@ -1493,7 +1423,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
 
     const exportAuditBtn = document.createElement('button');
     exportAuditBtn.className = 'cd-btn-pill active';
-    exportAuditBtn.textContent = '📥 导出业务核验报告 (JSON)';
+    exportAuditBtn.textContent = '导出业务核验报告 (JSON)';
     exportAuditBtn.onclick = () => {
       const hasArea = regions.some(r => typeof r.areaSqm === 'number');
       const totalAreaSqm = hasArea ? Number(regions.reduce((s, r) => s + (r.areaSqm || 0), 0).toFixed(2)) : null;
@@ -1547,12 +1477,12 @@ async function renderChangeDetectionSuite(area, result, images, files) {
 
     const exportGeoJsonBtn = document.createElement('button');
     exportGeoJsonBtn.className = 'cd-btn-pill';
-    exportGeoJsonBtn.textContent = '🌍 导出矢量图斑 (GeoJSON)';
+    exportGeoJsonBtn.textContent = '导出矢量图斑 (GeoJSON)';
     const hasGeoBounds = Boolean(geoMeta?.bounds);
     exportGeoJsonBtn.disabled = !hasGeoBounds;
     exportGeoJsonBtn.title = hasGeoBounds
       ? '导出带 WGS-84 经纬度多边形与物理面积的 GIS 矢量文件'
-      : '需要地理坐标（可通过「🛰 从卫星地图截取」加载影像获得）';
+      : '需要地理坐标（可通过「从卫星地图截取」加载影像获得）';
     exportGeoJsonBtn.onclick = () => {
       const fc = buildGeoJsonFeatureCollection(regions, auditState, {
         model: result.data.model,
@@ -1697,7 +1627,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
 
         const focusBtn = document.createElement('button');
         focusBtn.className = 'cd-btn-mini focus-btn';
-        focusBtn.innerHTML = '🔍 定位图斑';
+        focusBtn.innerHTML = '定位图斑';
         focusBtn.onclick = () => focusRegion(r.id);
 
         const confirmBtn = document.createElement('button');
@@ -1759,12 +1689,45 @@ async function digestHex(bytes) {
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
 
+function showAnalysisPending(area) {
+  const rows = [['模型', el('model-select').selectedOptions[0].textContent]];
+  images.forEach((image, i) => {
+    const label = task === 0 ? ['前期 T1', '后期 T2'][i] : '输入影像';
+    rows.push([label, files[i]+' · '+image.naturalWidth+' × '+image.naturalHeight+' px']);
+  });
+  let hint = [
+    '判读变化图斑前，请对照两期影像中的道路或建筑，确认同一地物的位置吻合。',
+    '结果生成后，可对照原图和类别图例，核对水岸、道路等地物边界。',
+    '结果生成后，可对照原图检查检测框的位置、类别和置信度。',
+    '场景标签描述整幅影像的主要用途。一张图包含多种地物时，可结合各类别得分判读。'
+  ][task];
+  if (task === 0) {
+    rows.push(['分析方式', el('analysis-mode').selectedOptions[0].textContent]);
+    const geo = getEffectiveGeoMeta();
+    hint += geo?.gsdMetersX > 0 ? ' 已有地面分辨率标定，可查看图斑的估算面积。' : ' 当前缺少地面分辨率，面积以像素数表示。';
+  }
+  area.innerHTML = `<div class="analysis-pending">
+    <progress aria-label="分析进行中"></progress>
+    <strong role="status">正在准备影像…</strong>
+    <dl>${rows.map(([key,value])=>'<dt>'+key+'</dt><dd>'+htmlText(value)+'</dd>').join('')}</dl>
+    <p>${htmlText(hint)}</p>
+  </div>`;
+  return area.querySelector('[role="status"]');
+}
+
 async function run(){
   loading=true;clearOutput();updateControls();root.querySelectorAll('select,input,button[data-task],button[data-sample],#back-home').forEach(x=>x.disabled=true);
+  const panel = root.querySelector('.lab-output');
+  const area = el('analysis-result');
+  panel.hidden = false;
+  const pendingStage = showAnalysisPending(area);
+  panel.scrollIntoView({block:'start'});
   const selected=el('model-select').value,model=task===0&&selected==='cva-otsu'?el('cva-threshold').value:selected,start=performance.now();status('正在分析…');
   try{
     await new Promise(resolve=>setTimeout(resolve,40));
-    const result=await backendRun(model,images,files,status,task===0?el('analysis-mode').value:'preview');
+    const result=await backendRun(model,images,files,message=>{
+      if (pendingStage.isConnected && pendingStage.textContent !== message) pendingStage.textContent = message;
+    },task===0?el('analysis-mode').value:'preview');
     const elapsed=(performance.now()-start)/1000;
     result.data={task:names[task],model,inputFiles:files,originalSize:images.map(i=>[i.naturalWidth,i.naturalHeight]),createdAt:new Date().toISOString(),durationSeconds:elapsed,...result.data};
     result.data.inputSources = images.map(image => image.sourceInfo || {type:'upload', acquisitionDate:null});
@@ -1777,7 +1740,7 @@ async function run(){
       result.data.auditKey = await digestHex(new TextEncoder().encode(JSON.stringify([model, result.data.analysisMode, hashes, result.data.mask_image])));
     }
     output=result;
-    const area=el('analysis-result');area.replaceChildren();
+    area.replaceChildren();
 
     if (task === 0) {
       await renderChangeDetectionSuite(area, result, images, files);
@@ -1907,7 +1870,7 @@ async function run(){
     area.append(table);
     const note=document.createElement('p');note.className='model-note';note.textContent=result.data.caveat;area.append(note);
     el('exports').hidden=false;status('分析完成 · '+elapsed.toFixed(1)+' 秒');
-  }catch(e){console.error(e);status('分析未完成。'+e.message+' 可检查网络后重试。',true)}
+  }catch(e){console.error(e);output=null;area.textContent='分析未完成：'+e.message;status('请检查输入或模型状态后重试。',true)}
   finally{loading=false;root.querySelectorAll('select,input,button[data-task],button[data-sample],#back-home').forEach(x=>x.disabled=false);updateControls()}
 }
 const caseStudies = [
@@ -2003,7 +1966,7 @@ function openCaseShowcase(index = 0) {
           <div class="divider" id="case-divider" style="left:50%"></div>
           <input id="case-range" type="range" min="0" max="100" value="50" aria-label="前后影像对比分界位置">
         </div>
-        <p class="case-stage-hint">💡 拖动中线或使用键盘左右方向键，${study.hint}</p>
+        <p class="case-stage-hint">拖动中线或使用键盘左右方向键，${study.hint}</p>
       </div>
 
       <aside class="case-study-brief">
@@ -2038,7 +2001,7 @@ function openCaseShowcase(index = 0) {
 
         <div class="case-actions">
           <button type="button" id="case-run-ai" class="primary">载入两期影像，筛查变化图斑 →</button>
-          ${study.center ? '<button type="button" id="case-open-map" class="secondary">🛰 在卫星地图查看案例区域</button>' : ''}
+          ${study.center ? '<button type="button" id="case-open-map" class="secondary">在卫星地图查看案例区域</button>' : ''}
         </div>
 
         <p class="case-source-link">
@@ -2125,10 +2088,24 @@ document.querySelector('#cards').onclick=e=>{const card=e.target.closest('[data-
 document.querySelector('#demo').onclick=()=>window.openLab(0);
 document.querySelector('#navcase').onclick=()=>openCaseShowcase();
 document.querySelector('#navmap')?.addEventListener('click',()=>window.openLab(4));
-document.querySelector('#heromap')?.addEventListener('click',()=>window.openLab(4));
+document.querySelector('#overview-case').onclick=()=>openCaseShowcase(caseStudies.findIndex(study=>study.first==='assets/shanghai-2016.jpg'));
 
-document.querySelectorAll('header a[href^="#"]').forEach(a=>a.addEventListener('click',e=>{if(loading){e.preventDefault();return}destroyMapStudio();root.hidden=true;if(caseView)caseView.hidden=true;document.querySelector('main').hidden=false;const href=a.getAttribute('href');if(href==='#caps')setActiveNav('header nav a[href="#caps"]');else setActiveNav('header nav a[href="#top"]')}));
-
-if (location.hash === '#cases') openCaseShowcase();
-if (location.hash === '#map') window.openLab(4);
-if (location.hash === '#caps') setActiveNav('header nav a[href="#caps"]');
+function navigateLanding(hash) {
+  if (loading) return;
+  if (location.hash !== hash) history.pushState(null, '', hash);
+  showLanding(hash);
+}
+document.querySelectorAll('header a[href^="#"], #overview a[href="#caps"]').forEach(anchor=>{
+  anchor.addEventListener('click', event=>{
+    event.preventDefault();
+    navigateLanding(anchor.hash);
+  });
+});
+function routeFromHash() {
+  if (loading) return;
+  if (location.hash === '#map') window.openLab(4);
+  else if (location.hash === '#cases') openCaseShowcase();
+  else showLanding(location.hash === '#caps' ? '#caps' : '#top');
+}
+window.addEventListener('hashchange', routeFromHash);
+routeFromHash();

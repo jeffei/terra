@@ -1,7 +1,25 @@
 // Loaded synchronously in both page shells before their navigation handlers.
 const headerScript = document.currentScript;
 const advancedPage = headerScript.hasAttribute('data-advanced');
-headerScript.insertAdjacentHTML('beforebegin', `<header><a class="brand" href="#top"><svg width="38" height="38" viewBox="0 0 40 40" fill="none"><path d="m20 3 16 9-16 10L4 12Z" fill="#5be1e9"/><path d="m4 18 16 10 16-10M4 25l16 10 16-10" stroke="#36abc4" stroke-width="4"/></svg><span>星图观测<small>TERRA SCOPE</small></span></a><nav><a href="#top" class="on">平台总览</a><a href="#caps">能力中心</a><a id="nav-advanced" href="advanced.html">高级应用</a><button id="navcase">案例演示</button><button id="navmap">🛰 卫星地图</button></nav><button class="source" id="sources"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14"/></svg></i> 技术资料</button></header><dialog id="modal"><div class="modalhead"><span class="eyebrow">TERRA SCOPE</span><button aria-label="关闭" id="close">×</button></div><div id="detail"></div></dialog>`);
+headerScript.insertAdjacentHTML('beforebegin', `<header><a class="brand" href="#top"><svg width="38" height="38" viewBox="0 0 40 40" fill="none"><path d="m20 3 16 9-16 10L4 12Z" fill="#5be1e9"/><path d="m4 18 16 10 16-10M4 25l16 10 16-10" stroke="#36abc4" stroke-width="4"/></svg><span>星图观测<small>TERRA SCOPE</small></span></a><button type="button" class="nav-toggle" aria-expanded="false" aria-controls="main-nav">菜单</button><nav id="main-nav" aria-label="主导航"><a href="#top" class="on">平台总览</a><a href="#caps">能力中心</a><a id="nav-advanced" href="advanced.html">高级应用</a><button id="navcase">案例演示</button><button id="navmap">卫星地图</button></nav><button class="source" id="sources"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14"/></svg></i> 技术资料</button></header><dialog id="modal"><div class="modalhead"><span class="eyebrow">TERRA SCOPE</span><button aria-label="关闭" id="close">×</button></div><div id="detail"></div></dialog>`);
+const menuToggle = document.querySelector('.nav-toggle');
+const mainNav = document.querySelector('#main-nav');
+function closeMainNav() {
+  menuToggle.setAttribute('aria-expanded', 'false');
+}
+menuToggle.onclick = () => menuToggle.setAttribute('aria-expanded', String(menuToggle.getAttribute('aria-expanded') !== 'true'));
+document.addEventListener('click', event => {
+  if (!menuToggle.contains(event.target)) closeMainNav();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menuToggle.getAttribute('aria-expanded') === 'true') {
+    closeMainNav();
+    menuToggle.focus();
+  }
+});
+mainNav.addEventListener('focusout', event => {
+  if (!mainNav.contains(event.relatedTarget) && event.relatedTarget !== menuToggle) closeMainNav();
+});
 if (advancedPage) {
   const header = document.querySelector('header');
   header.querySelectorAll('a[href^="#"]').forEach(a => a.href = '/' + a.getAttribute('href'));

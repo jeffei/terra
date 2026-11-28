@@ -1,0 +1,97 @@
+:root {
+  color-scheme: dark;
+  --page: #141819;
+  --surface: #1c2122;
+  --raised: #262c2d;
+  --line: #374041;
+  --ink: #eff2ef;
+  --secondary-ink: #c0c9c7;
+  --muted: #9aa8a5;
+  --active: #8edbcb;
+}
+body {background:var(--page);color:var(--ink);font-variant-numeric:tabular-nums}
+header {height:68px;background:#171c1d;border-color:var(--line);gap:5%}
+.brand span {font-weight:600;letter-spacing:1px}
+.brand small {color:var(--muted);letter-spacing:1.6px}
+header nav {color:var(--secondary-ink);gap:24px}
+header nav .on {color:var(--active);border-color:var(--active)}
+.nav-toggle {display:none}
+.primary,.secondary,.source,.nav-toggle {padding:8px 16px;border-radius:8px;font-weight:500}
+.primary {background:var(--active);color:#122825}
+.primary:hover {background:#a1e9db}
+.secondary,.source,.nav-toggle,.adv-drawer-toggle {background:var(--raised);color:var(--ink);border:1px solid var(--line)}
+.secondary:hover,.source:hover,.adv-drawer-toggle:hover {background:#303838;border-color:var(--muted)}
+:where(button,a,select,input,summary):focus-visible {outline:2px solid var(--active);outline-offset:3px}
+h1,h2,h3,.card h3 {font-weight:600}
+.crumb,.hint,.meta {color:var(--muted)}
+.hero {min-height:clamp(340px,32vw,460px);display:grid;align-items:center;border-color:var(--line);background:#181e1d}
+.terrain {background:linear-gradient(90deg,#181e1d 0%,#181e1df2 23%,#181e1d75 48%,transparent 68%),url('assets/meanders.jpg') 65% 48%/cover}
+.heroText {padding:52px 5%}
+.hero h1 {font-size:clamp(36px,4.3vw,68px);margin:0 0 16px}
+.hero h1 span {color:inherit}
+.hero p {color:#d3dbd8}
+.actions {gap:12px;margin-top:28px}
+.imgcredit {right:16px;bottom:16px;background:#151b1ce6;padding:4px 8px;border-radius:4px;color:#e2e9e6;letter-spacing:0;font-size:11px}
+.sectionline {margin:36px 0 16px}
+.sectionline h2 {margin:0}
+.card,.lab-config,.lab-output,.case-study-stage,.case-study-brief,.adv-sidebar,.map-studio,dialog,.advanced section {background:var(--surface);border-color:var(--line)}
+.card {border-radius:12px;transition:border-color .15s}
+.card:hover {transform:none;border-color:var(--muted)}
+.cardbody {padding:16px 20px}
+.card p,.advanced p {color:var(--secondary-ink)}
+.cardfoot {color:var(--muted);border-color:var(--line);font:12px/1.5 ui-monospace,Menlo,monospace}
+.eyebrow,.adv-sidebar-title {color:var(--muted);letter-spacing:.04em;font-weight:500}
+.lab-tabs {border-color:var(--line)}
+.lab-tabs button {color:var(--secondary-ink)}
+.lab-tabs .active {color:var(--active);border-color:var(--active)}
+.lab-config select,.lab-config input[type=number],.advanced select,.advanced input[type=number],.upload,.adv-nav-btn,.scd-slot-group {background:var(--raised);border-color:var(--line);color:var(--ink);border-radius:8px}
+.adv-nav-btn.active {background:var(--raised);box-shadow:none;border-color:var(--active)}
+.ready-standby-card,.ready-spec-item,.upload-box,.map-toolbar,.scd-stage,.stage {background:#151a1b;border-color:var(--line)}
+.ready-guide-arrow,.cd-focus-reticle {animation:none}
+.cd-focus-reticle {box-shadow:none}
+.cls-bar-fill {background:#768d89;transition:none}
+.cls-bar-row.top1 .cls-bar-fill {background:var(--active)}
+.advanced .adv-panel {padding:0;border:0;background:transparent}
+.adv-panel>p {margin-bottom:24px}
+.advanced-grid {gap:20px}
+.advanced .viewer {padding:20px}
+#caption,.scd-slot-meta {font:12px/1.6 ui-monospace,Menlo,monospace;color:var(--muted);overflow-wrap:anywhere}
+#stage-empty {padding:64px 16px;line-height:1.5}
+#stage-empty h3 {margin:0 0 16px}
+#stage-empty .buttons {justify-content:center}
+input[type=range] {accent-color:var(--active)}
+@media(max-width:800px) {
+  header {position:relative;z-index:50;height:60px}
+  header .nav-toggle {display:block;margin-left:auto}
+  header .source {margin-left:0}
+  header #main-nav {display:none;position:absolute;top:100%;left:0;right:0;padding:8px 5%;background:var(--surface);border-bottom:1px solid var(--line)}
+  header .nav-toggle[aria-expanded=true]+#main-nav {display:grid;gap:0}
+  header #main-nav>* {display:flex;align-items:center;min-height:44px;padding:8px 12px;border:0}
+  header #main-nav .on {background:var(--raised);border-radius:8px}
+}
+@media(max-width:600px) {
+  .hero {display:flex;flex-direction:column;align-items:stretch;min-height:0}
+  .terrain {position:static;order:2;min-height:148px;background:url('assets/meanders.jpg') 65% 48%/cover}
+  .heroText {padding:24px 20px}
+  .hero h1 {font-size:clamp(26px,7.6vw,38px)}
+  .actions {margin-top:20px;gap:8px}
+  .actions>* {font-size:13px;padding:8px 12px}
+  .cards {gap:12px}
+  .cardbody {padding:12px}
+  .cardfoot {font-size:11px}
+  .advanced .viewer {padding:12px}
+  .adv-topbar .crumb {display:none}
+  .sectionline {margin-top:28px}
+}
+#caps .sectionline {margin-top:8px}
+#caps h1 {margin:0;font-size:clamp(28px,3vw,40px)}
+#caps .cards {margin-bottom:32px}
+.lab-output {scroll-margin-top:16px}
+.analysis-pending {display:grid;gap:12px;max-width:680px;margin:0 auto;padding:32px 16px;color:var(--secondary-ink)}
+.analysis-pending progress {accent-color:var(--active);width:144px}
+
+.analysis-pending strong {color:var(--ink);font-weight:600}
+.analysis-pending dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0;padding:12px 0;border-block:1px solid var(--line);font-size:14px}
+.analysis-pending dt {color:var(--muted)}
+.analysis-pending dd {margin:0;overflow-wrap:anywhere}
+.analysis-pending p {margin:0;font-size:13px}

@@ -127,7 +127,7 @@ export function renderMapStudio(container, options = {}) {
         </div>
         <div class="map-capture-actions">
           <button id="map-box-crop-btn" class="secondary map-tool-btn">✂ 框选区域截取</button>
-          <button id="map-full-capture-btn" class="primary map-tool-btn">📷 整屏卫星截图</button>
+          <button id="map-full-capture-btn" class="primary map-tool-btn">整屏卫星截图</button>
         </div>
       </div>
 
@@ -148,7 +148,7 @@ export function renderMapStudio(container, options = {}) {
       </div>
 
       <div class="map-status-line" id="map-status-line" role="status" aria-live="polite">
-        💡 提示：支持切换高德 / Esri 卫星底图；可整屏截图或拖拽框选局部区域，一键送入变化监测、地物分类、目标检测或场景识别。
+        提示：支持切换高德 / Esri 卫星底图；可整屏截图或拖拽框选局部区域，一键送入变化监测、地物分类、目标检测或场景识别。
       </div>
 
       <div class="map-dispatch-panel" id="map-dispatch-panel" hidden>
@@ -177,9 +177,9 @@ export function renderMapStudio(container, options = {}) {
               在线底图未提供逐景采集日期。截图可用于差异预览；正式时相核查请使用日期已知、覆盖一致且已配准的影像。
             </p>
             <div class="map-dispatch-btns">
-              <button id="map-send-run-btn" class="primary">🚀 送入工作台并立即分析</button>
-              <button id="map-send-only-btn" class="secondary">📥 仅装载至工作台</button>
-              <button id="map-download-btn" class="secondary">💾 下载 PNG</button>
+              <button id="map-send-run-btn" class="primary">送入工作台并立即分析</button>
+              <button id="map-send-only-btn" class="secondary">仅装载至工作台</button>
+              <button id="map-download-btn" class="secondary">下载 PNG</button>
             </div>
           </div>
         </div>
@@ -281,7 +281,9 @@ export function renderMapStudio(container, options = {}) {
   map.on('moveend zoomend', updateHud);
   map.on('click', () => { searchDropdown.hidden = true; });
   updateHud();
-  setTimeout(() => map.invalidateSize(), 120);
+  setTimeout(() => {
+    if (activeMapInstance === map) map.invalidateSize();
+  }, 120);
 
   const isAmapLayer = () => activeLayerName.includes('高德');
 

@@ -381,5 +381,3 @@ dialog.img-lightbox::backdrop{background:rgba(3,9,15,0.82);backdrop-filter:blur(
 .case-study-stage{min-width:0}
 @media(max-width:1200px){.case-layout .case-study-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.case-layout{grid-template-columns:minmax(0,1fr)}.case-menu button{width:auto;display:inline-block}.case-menu{padding:10px}}
-@media(max-width:600px){header nav{display:flex}header nav>:not(#navcase){display:none}}
-@media(max-width:600px){header nav>#nav-advanced{display:grid}header:has(#nav-advanced){gap:8px}header:has(#nav-advanced) nav{gap:8px}}

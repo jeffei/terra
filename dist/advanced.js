@@ -13,7 +13,7 @@ function classColor(id) {
 
 let samAvailable = true;
 function controls() {
-  for (const id of ['file','sample','map-input','model']) $(id).disabled = busy;
+  for (const id of ['file','sample','empty-file','empty-sample','map-input','model']) $(id).disabled = busy;
   $('classify').disabled = busy || !image;
   $('refine').disabled = busy || !labels || !samAvailable || !points.some(p=>p[2]);
   $('clear').disabled = busy || !points.length;
@@ -82,7 +82,11 @@ async function loadFile(next, origin = {type:'upload'}) {
   image?.close();image=bitmap;file=next;source=origin;resultModel=null;$('result-model').textContent='';
   canvas.width=layer.width=image.width;canvas.height=layer.height=image.height;
   labels=null;previous=null;classes=[];clearPrompts();$('assign').replaceChildren();
-  $('caption').textContent=file.name+' · '+image.width+' × '+image.height+' px';
+  $('stage-empty').hidden = true;
+  canvas.hidden = false;
+  const originLabel = {upload:'本地影像', sample:'上海南汇', map_capture:'地图截取'}[origin.type];
+  const dateLabel = origin.acquisitionDate || '采集日期未知';
+  $('caption').textContent = [originLabel, file.name, dateLabel, image.width+' × '+image.height+' px'].join('  ·  ');
   $('stats').textContent='分类后显示像素数与占比。';draw();
   return '影像已就绪，选择分类模型后点击“开始初判”。';
 }
@@ -91,6 +95,8 @@ async function sample() {
   if(!res.ok) throw Error('示例加载失败。');
   return loadFile(new File([await res.blob()],'shanghai-2019.jpg',{type:'image/jpeg'}), {type:'sample', acquisitionDate:'2019-07-29'});
 }
+$('empty-file').onclick = () => $('file').click();
+$('empty-sample').onclick = () => $('sample').click();
 $('sample').onclick=()=>work('正在载入示例…',sample);
 $('file').onchange=e=>{const next=e.target.files[0];e.target.value='';if(next)work('正在读取影像…',()=>loadFile(next));};
 
