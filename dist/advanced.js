@@ -1,5 +1,5 @@
 import {renderMapStudio, destroyMapStudio} from './map-view.js?v=13';
-import {initSemanticChangeApp} from './semantic-change.js?v=3';
+import {initSemanticChangeApp} from './semantic-change.js?v=5';
 const $ = id => document.getElementById(id);
 const canvas = $('view'), ctx = canvas.getContext('2d');
 const layer = document.createElement('canvas'), paint = layer.getContext('2d', {willReadFrequently:true});
@@ -13,7 +13,7 @@ function classColor(id) {
 
 let samAvailable = true;
 function controls() {
-  for (const id of ['file','sample','empty-file','empty-sample','map-input','model']) $(id).disabled = busy;
+  for (const id of ['file','sample','sample-choice','empty-file','empty-sample','map-input','model']) $(id).disabled = busy;
   $('classify').disabled = busy || !image;
   $('refine').disabled = busy || !labels || !samAvailable || !points.some(p=>p[2]);
   $('clear').disabled = busy || !points.length;
@@ -84,16 +84,20 @@ async function loadFile(next, origin = {type:'upload'}) {
   labels=null;previous=null;classes=[];clearPrompts();$('assign').replaceChildren();
   $('stage-empty').hidden = true;
   canvas.hidden = false;
-  const originLabel = {upload:'本地影像', sample:'上海南汇', map_capture:'地图截取'}[origin.type];
+  const originLabel = {upload:'本地影像', sample:origin.name, map_capture:'地图截取'}[origin.type];
   const dateLabel = origin.acquisitionDate || '采集日期未知';
   $('caption').textContent = [originLabel, file.name, dateLabel, image.width+' × '+image.height+' px'].join('  ·  ');
   $('stats').textContent='分类后显示像素数与占比。';draw();
   return '影像已就绪，选择分类模型后点击“开始初判”。';
 }
 async function sample() {
-  const res=await fetch('assets/shanghai-2019.jpg');
-  if(!res.ok) throw Error('示例加载失败。');
-  return loadFile(new File([await res.blob()],'shanghai-2019.jpg',{type:'image/jpeg'}), {type:'sample', acquisitionDate:'2019-07-29'});
+  const choice = $('sample-choice').selectedOptions[0];
+  const res = await fetch(choice.value);
+  if (!res.ok) throw Error('示例加载失败。');
+  const blob = await res.blob();
+  return loadFile(new File([blob], choice.value.split('/').pop(), {type:blob.type}), {
+    type:'sample', name:choice.textContent, acquisitionDate:choice.value.endsWith('shanghai-2019.jpg')?'2019-07-29':null
+  });
 }
 $('empty-file').onclick = () => $('file').click();
 $('empty-sample').onclick = () => $('sample').click();
@@ -145,7 +149,18 @@ async function pixels(url) {
   return ids;
 }
 $('classify').onclick=()=>work('正在本机按 512 × 512 像素分块分类…',async()=>{
-  const result=await request('classify');
+  const slow = $('model').value === 'segearth-ov3';
+  let running = true;
+  if (slow) $('status').textContent = 'SegEarth-OV3 正在按原尺寸分块分类，每块约需数分钟…';
+  const timer = slow && setInterval(async () => {
+    try {
+      const state = await (await fetch('/api/status')).json();
+      if (running && state.model === 'segearth-ov3' && state.stage !== '空闲') $('status').textContent = state.stage;
+    } catch {}
+  }, 2000);
+  let result;
+  try { result = await request('classify'); }
+  finally { running = false; clearInterval(timer); }
   labels=await pixels(result.labels);classes=[...result.classes,pending];resultModel=result.model;$('result-model').textContent='当前结果 · '+$('model').selectedOptions[0].textContent;
   previous=null;clearPrompts();$('assign').replaceChildren();
   classes.filter(c=>c.assignable).forEach(c=>$('assign').add(new Option(c.name,c.id)));
@@ -231,12 +246,17 @@ function exportRaster(colored) {
 }
 $('export').onclick=()=>exportRaster(false);
 $('preview-export').onclick=()=>exportRaster(true);
-$('report').onclick=()=>download(new Blob([JSON.stringify({file:file.name,width:canvas.width,height:canvas.height,model:resultModel,source,tileSize:512,overlap:64,classes:classes.map(c=>({...c,pixels:counts[c.id],fraction:counts[c.id]/labels.length}))},null,2)],{type:'application/json'}),'_classes.json');
+$('report').onclick=()=>download(new Blob([JSON.stringify({file:file.name,width:canvas.width,height:canvas.height,model:resultModel,source,tileSize:512,overlap:resultModel==='segearth-ov3'?0:64,classes:classes.map(c=>({...c,pixels:counts[c.id],fraction:counts[c.id]/labels.length}))},null,2)],{type:'application/json'}),'_classes.json');
 async function checkAdvancedStatus() {
   try {
     const res = await fetch('/api/advanced/status');
     if (!res.ok) return;
     const info = await res.json();
+    const segEarth = $('model').querySelector('option[value="segearth-ov3"]');
+    if (info.segEarthReason) {
+      segEarth.disabled = true;
+      segEarth.textContent += '（' + info.segEarthReason + '）';
+    }
     samAvailable = Boolean(info.samAvailable);
     const samOption = $('edit-mode').querySelector('option[value="sam"]');
     if (!samAvailable && samOption) {

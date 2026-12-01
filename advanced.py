@@ -12,6 +12,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from change_detection import labeled_regions_from_mask, otsu_threshold, tiled_probability
+from models import mambascd, segearth
 from models.inference import LOVEDA_PALETTE, _load_seg_model, changeformer_predictor
 
 ROOT = Path(__file__).resolve().parent
@@ -344,7 +345,9 @@ def semantic_change(
         w1.thumbnail((768, 768), Image.Resampling.LANCZOS)
         w2.thumbnail((768, 768), Image.Resampling.LANCZOS)
 
-    if detector == 'changeformer':
+    if detector == mambascd.MODEL_ID:
+        change_mask, t1_map, t2_map = mambascd.predict(w1, w2)
+    elif detector == 'changeformer':
         if not changeformer_weight or not Path(changeformer_weight).is_file():
             raise HTTPException(422, '缺少 ChangeFormer V6 任务权重，请改用 CVA 或补充权重文件。')
         prob = tiled_probability(w1, w2, changeformer_predictor(changeformer_weight))
@@ -367,7 +370,11 @@ def semantic_change(
 
     regions, labels_cc, cc_ids = labeled_regions_from_mask(change_mask, min_pixels=12)
     resolved_seg_key = seg_model_key or seg_model_id
-    if resolved_seg_key in PADDLERS_CLASS_DEFS:
+    if detector == mambascd.MODEL_ID:
+        resolved_seg_key = 'SECOND'
+        classes = [dict(id=i, name=n, role=r, color=c, assignable=i != 0)
+                   for i, (n,r,c) in enumerate(mambascd.CLASSES)]
+    elif resolved_seg_key in PADDLERS_CLASS_DEFS:
         if not paddlers_caller:
             raise HTTPException(503, 'PaddleRS 微服务未配置，请改用 SegFormer 系列语义模型。')
         paddlers_seg_id = resolved_seg_key[len('paddlers:'):]
@@ -501,7 +508,7 @@ def refine(image, prompts):
     return {'masks': [png(masks[i].astype('uint8') * 255) for i in np.argsort(-scores) if masks[i].any()]}
 
 
-def advanced_router(lock, model_ids, changeformer_weight=None, seg_change_ids=None, paddlers_caller=None):
+def advanced_router(lock, model_ids, changeformer_weight=None, seg_change_ids=None, paddlers_caller=None, inference_state=None):
     router = APIRouter(prefix='/api/advanced')
     cf_ckpt = Path(changeformer_weight) if changeformer_weight else (ROOT / 'weights/changeformer_v6_levir.pt')
     semantic_seg_ids = {**model_ids, **(seg_change_ids or {})}
@@ -511,6 +518,7 @@ def advanced_router(lock, model_ids, changeformer_weight=None, seg_change_ids=No
         info = sam_status()
         info['changeformerAvailable'] = cf_ckpt.is_file()
         info['semanticChangeAvailable'] = True
+        info['segEarthReason'] = segearth.unavailable_reason()
         return info
 
     @router.post('/semantic-change')
@@ -522,7 +530,7 @@ def advanced_router(lock, model_ids, changeformer_weight=None, seg_change_ids=No
     ):
         if len(files) != 2:
             raise HTTPException(422, '语义变化联判需要提供前期 (T1) 与后期 (T2) 两张影像。')
-        if seg_model not in semantic_seg_ids and seg_model not in PADDLERS_CLASS_DEFS:
+        if detector != mambascd.MODEL_ID and seg_model not in semantic_seg_ids and seg_model not in PADDLERS_CLASS_DEFS:
             raise HTTPException(422, '不支持的语义参考模型。')
         if not lock.acquire(blocking=False):
             raise HTTPException(429, '本机正在推理，请稍后再试。')
@@ -545,15 +553,23 @@ def advanced_router(lock, model_ids, changeformer_weight=None, seg_change_ids=No
     def run(action: str, file: UploadFile = File(...), points: str = Form('[]'), model: str = Form('segformer-loveda')):
         if action not in {'classify', 'refine'}:
             raise HTTPException(404)
-        if action == 'classify' and model not in model_ids:
+        if action == 'classify' and model not in model_ids and model != segearth.MODEL_ID:
             raise HTTPException(422, '不支持的分类模型。')
         if not lock.acquire(blocking=False):
             raise HTTPException(429, '本机正在推理，请稍后再试。')
         try:
             image = read_rgb(file)
+            if action == 'classify' and model == segearth.MODEL_ID:
+                def progress(stage):
+                    if inference_state is not None:
+                        inference_state.update(stage=stage, model=model)
+                labels, classes = segearth.segment(image, progress)
+                return {'labels': png(labels), 'classes': classes, 'model': model}
             return classify(image, model_ids[model]) if action == 'classify' else refine(image, points)
         except (ImportError, FileNotFoundError) as exc:
             raise HTTPException(503, f'缺少模型或运行依赖，请检查本机模型安装。{exc}')
         finally:
+            if action == 'classify' and model == segearth.MODEL_ID and inference_state is not None:
+                inference_state['stage'] = '空闲'
             lock.release()
     return router

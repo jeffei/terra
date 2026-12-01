@@ -38,11 +38,11 @@
         <div class="advanced-grid">
           <section class="viewer">
             <div class="bar"><h2>解译视图</h2><button id="zoom" class="secondary" aria-pressed="false">原始大小</button><label>分类透明度 <input id="opacity" type="range" min="0" max="100" value="45"></label></div>
-            <div class="stage"><div id="stage-empty"><h3>载入影像开始解译</h3><div class="buttons"><button class="primary" id="empty-file">选择本地影像</button><button class="secondary" id="empty-sample">载入南汇样例</button></div></div><canvas hidden id="view" aria-label="影像与交互提示点"></canvas></div><div id="caption"></div><small id="result-model"></small><p role="status" id="status"></p>
+            <div class="stage"><div id="stage-empty"><h3>载入影像开始解译</h3><div class="buttons"><button class="primary" id="empty-file">选择本地影像</button><button class="secondary" id="empty-sample">载入所选示例</button></div></div><canvas hidden id="view" aria-label="影像与交互提示点"></canvas></div><div id="caption"></div><small id="result-model"></small><p role="status" id="status"></p>
           </section>
           <aside>
-            <section><h2>载入影像</h2><label class="upload">选择本地影像<input id="file" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="map-input" class="secondary">从卫星地图截取</button><button id="sample" class="secondary">使用上海南汇卫星影像</button><p>RGB · JPG / PNG / WebP · 长边 ≤ 4096 px，≤ 20 MB</p></section>
-            <section><h2>模型初判</h2><label>地物分类模型<select id="model"><option value="segformer-loveda">SegFormer-B2 · LoveDA 城乡地物</option><option value="segformer-rs">SegFormer-B0 · Kathmandu 地物</option></select></label><button id="classify" class="primary">开始初判</button></section>
+            <section><h2>载入影像</h2><label class="upload">选择本地影像<input id="file" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="map-input" class="secondary">从卫星地图截取</button><label>示例影像<select id="sample-choice"><option value="assets/samples/geoview/river_river62.png">河道与岸线 · 256 × 256</option><option value="assets/samples/koeln_50_crop.png">科隆城区 · 512 × 512</option><option value="assets/shanghai-2019.jpg">上海南汇卫星影像</option></select></label><button id="sample" class="secondary">载入所选示例</button><p>RGB · JPG / PNG / WebP · 长边 ≤ 4096 px，≤ 20 MB</p></section>
+            <section><h2>模型初判</h2><label>地物分类模型<select id="model"><option value="segformer-loveda">SegFormer-B2 · LoveDA 城乡地物</option><option value="segformer-rs">SegFormer-B0 · Kathmandu 地物</option><option value="segearth-ov3">SegEarth-OV3 · SAM 3 地物分类（CPU 适配）</option></select></label><button id="classify" class="primary">开始初判</button></section>
             <section><h2>人工校核</h2><label>校正方式<select id="edit-mode"><option value="sam">SAM 2 · 提示点修边</option><option value="brush">人工画笔 · 直接赋类</option><option value="erase">橡皮擦 · 清除错误类别</option></select></label><label>目标类别<select id="assign"></select></label><div id="brush-tools" hidden><label>画笔半径（原图像素）<select id="radius"><option>2</option><option selected>6</option><option>16</option><option>32</option></select></label><p id="brush-hint">在图上点击或拖动，松开即更新统计。</p></div><div id="sam-tools"><label>点击影像时添加<select id="point"><option value="1">目标点（＋）</option><option value="0">排除点（－）</option></select></label><div class="buttons"><button id="refine" class="secondary">生成候选轮廓</button><button id="clear">清除提示</button></div><label>预览轮廓<select id="candidate"></select></label><div class="buttons"><button id="apply" class="primary">应用到分类图</button></div></div><button id="undo">撤销上次校正</button></section>
             <section><h2>成果导出</h2><div id="stats">分类后显示像素数与占比。</div><div class="buttons"><button id="export" class="secondary">导出类别图 PNG</button><button id="preview-export">导出彩色分类图</button><button id="report">导出统计 JSON</button></div></section>
           </aside>
@@ -73,6 +73,7 @@
               <h2>双时相影像</h2>
               <label>预设演示样例<select id="scd-sample"></select></label>
               <button id="scd-load-sample" class="secondary">载入所选样例</button>
+              <p id="second-truth" hidden>人工标注　<a href="assets/samples/second_00004/GT_CD.png" target="_blank">变化范围</a>　<a href="assets/samples/second_00004/GT_T1_COLORED.png" target="_blank">前期地类</a>　<a href="assets/samples/second_00004/GT_T2_COLORED.png" target="_blank">后期地类</a></p>
               <div class="scd-slot-group">
                 <label class="upload">上传前期 T1<input id="scd-file-t1" type="file" accept="image/jpeg,image/png,image/webp"></label>
                 <button id="scd-map-t1" class="secondary">地图截取 T1</button>
@@ -119,5 +120,5 @@
 </main>
 <dialog id="map-picker"><div class="bar"><h2>卫星地图截取</h2><button id="map-close" class="secondary">返回工作台</button></div><div id="capture-studio"></div></dialog>
 <script src="vendor/leaflet/leaflet.js"></script>
-<script type="module" src="advanced.js?v=8"></script>
+<script type="module" src="advanced.js?v=11"></script>
 </body></html>

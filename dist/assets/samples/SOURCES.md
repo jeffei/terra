@@ -21,3 +21,7 @@
 ### 5. NASA Landsat 鄱阳湖历史双时相影像 (`poyang_tm5_1995341.jpg`, `poyang_oli_2013358.jpg`)
 - **来源**：NASA Earth Observatory / USGS（1995-12-07 Landsat 5 TM → 2013-12-24 Landsat 8 OLI），720 × 720 假彩色影像，用于水道边界演变演示。
 - **链接**：<https://science.nasa.gov/earth/earth-observatory/sand-mining-at-poyang-lake-87663/>
+
+科隆城区示例 `koeln_50_crop.png` 取自 [SegEarth-OV3 示例影像](https://github.com/earth-insights/SegEarth-OV-3/blob/main/resources/oem_koeln_50.tif) 左上角 512 × 512 像素，与本机试跑输入一致。
+
+SECOND 双时相样例来自 [作者发布的预处理数据](https://zenodo.org/records/15479555)，编号为 test/00004。两期原图及变化、地类标注位于 `second_00004/`。

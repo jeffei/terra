@@ -18,6 +18,10 @@ const SAMPLES = [
     dates: ['前期 T1', '后期 T2'],
   },
   {
+    id: 'second00004', name: 'SECOND · 00004 地物变化（含人工标注）',
+    detector: 'mambascd-tiny', files: ['assets/samples/second_00004/T1.png','assets/samples/second_00004/T2.png'],
+  },
+  {
     id: 'levir02',
     name: 'LEVIR-CD · 跨季节建筑与植被区分 (0.5 m/px)',
     detector: 'changeformer',
@@ -106,7 +110,9 @@ export function initSemanticChangeApp({ openMapPicker }) {
     const detNote = $('scd-detector-note');
     const segNote = $('scd-seg-note');
     if (detNote) detNote.textContent = detInfo?.unavailableReason || detInfo?.desc || '';
-    if (segNote) segNote.textContent = segInfo?.unavailableReason || segInfo?.desc || '';
+    const joint = $('scd-detector').value === 'mambascd-tiny';
+    $('scd-seg-model').parentElement.hidden = joint;
+    if (segNote) segNote.textContent = joint ? '使用 SECOND 类别，显示变化区域的前后地类。' : segInfo?.unavailableReason || segInfo?.desc || '';
   }
 
   function populateModelSelect(select, items) {
@@ -136,7 +142,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
       const data = await resp.json();
       modelCatalog = Array.isArray(data.models) ? data.models : [];
       populateModelSelect($('scd-detector'), modelCatalog.filter((m) => m.task === 0 && m.id !== 'cva-fixed'));
-      populateModelSelect($('scd-seg-model'), modelCatalog.filter((m) => m.task === 1));
+      populateModelSelect($('scd-seg-model'), modelCatalog.filter((m) => m.task === 1 && m.semanticChange !== false));
       updateModelNotes();
     } catch {}
   }
@@ -264,6 +270,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
   }
 
   async function setSlot(idx, file, geoMeta = null, date = null) {
+    $('second-truth').hidden = true;
     if (file.size > 20 * 1024 * 1024) {
       throw new Error('影像超过 20 MB，请裁剪后重试。');
     }
@@ -302,6 +309,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
       } : null;
       await setSlot(0, loaded[0], sampleGeo, s.dates?.[0] || null);
       await setSlot(1, loaded[1], sampleGeo, s.dates?.[1] || null);
+      $('second-truth').hidden = s.id !== 'second00004';
       const detOpt = [...$('scd-detector').options].find((o) => o.value === s.detector && !o.disabled);
       const segOpt = [...$('scd-seg-model').options].find((o) => o.value === s.segModel && !o.disabled);
       if (detOpt) $('scd-detector').value = s.detector;
@@ -475,7 +483,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
     if (!result?.classShifts?.length) return;
     const title = document.createElement('div');
     title.className = 'scd-shifts-title';
-    title.textContent = '全图地物覆盖消长对照（T1 → T2）';
+    title.textContent = result.detector === 'mambascd-tiny' ? '变化区域各地类占全图比例（T1 → T2）' : '全图地物覆盖消长对照（T1 → T2）';
     const list = document.createElement('div');
     list.className = 'scd-shifts-grid';
     result.classShifts

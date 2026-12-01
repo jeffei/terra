@@ -40,6 +40,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw, UnidentifiedImageError
+from models import mambascd, segearth
 from advanced import advanced_router
 from change_detection import building_change_result, otsu_threshold, regions_from_mask, tiled_probability
 from transformers import pipeline
@@ -76,6 +77,9 @@ MODELS = [
     {"id": "paddlers:changeformer-levircd", "task": 0, "backend": "paddlers",
      "name": "ChangeFormer V6 · PaddleRS · LEVIR-CD ★★",
      "desc": "PaddleRS 原生网络，与 PyTorch 入口共享 LEVIR-CD 任务参数并对齐输出。"},
+    {"id": mambascd.MODEL_ID, "task": 0, "backend": "torch",
+     "name": "MambaSCD-Tiny · SECOND 地物变化",
+     "desc": "联合识别变化区域与前后地类，适用于高分辨率已配准影像。"},
     {"id": "cva-otsu",       "task": 0, "backend": "torch",
      "name": "CVA + Otsu · 光谱差异变化检测（基线）",
      "desc": "无深度学习权重的传统光谱统计基线，适合跨传感器/水域/海岸变化初筛。"},
@@ -97,6 +101,9 @@ MODELS = [
     {"id": "segformer-loveda",    "task": 1, "backend": "hf",
      "name": "SegFormer-B2 · LoveDA 城乡地物分类 ★",
      "desc": "在 LoveDA 数据集（建筑/道路/水体/裸地/林地/农业/背景 7 类）上微调；适用中国城乡场景。"},
+    {"id": segearth.MODEL_ID, "task": 1, "backend": "onnx", "semanticChange": False,
+     "name": "SegEarth-OV3 · SAM 3 地物分类（CPU 适配）",
+     "desc": "9 类地物，语义与实例掩膜融合。单块约需数分钟。"},
     {"id": "segformer-rs",         "task": 1, "backend": "hf",
      "name": "SegFormer-B0 · 遥感地物（Kathmandu）",
      "desc": "在 Kathmandu 区域遥感影像上微调，跨地区需验证。"},
@@ -130,6 +137,10 @@ CF_WEIGHTS = {
 
 
 def change_status(model_id):
+    if model_id == mambascd.MODEL_ID:
+        return mambascd.unavailable_reason()
+    if model_id == segearth.MODEL_ID:
+        return segearth.unavailable_reason()
     path = CF_WEIGHTS.get(model_id)
     return "缺少完整 ChangeFormer V6 任务权重，请参见 README.md / docs/DEVELOPMENT.md 准备权重。" if path and not path.is_file() else ""
 
@@ -346,8 +357,8 @@ def infer(model_id: str, images: list[Image.Image], filenames: list[str], analys
             w, h = img1.size
             if analysis_mode == "preview" and max(w, h) > max_side:
                 scale = max_side / max(w, h)
-                img1 = img1.resize((int(w * scale), int(h * scale)), Image.Resampling.LANCZOS)
-                img2 = img2.resize((int(w * scale), int(h * scale)), Image.Resampling.LANCZOS)
+                img1 = img1.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
+                img2 = img2.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
 
             if model_id == "changeformer":
                 from models.inference import changeformer_predictor
@@ -355,6 +366,18 @@ def infer(model_id: str, images: list[Image.Image], filenames: list[str], analys
                 probability = tiled_probability(img1, img2, changeformer_predictor(CF_WEIGHTS[model_id]))
                 res = building_change_result(probability, img2, MODEL_BY_ID[model_id]["name"], "ChangeFormer V6")
                 result_img, summary, rows, data = res["result_img"], res["summary"], res["rows"], res["data"]
+            elif model_id == mambascd.MODEL_ID:
+                state["stage"] = "MambaSCD-Tiny 双时相推理中"
+                mask, _, _ = mambascd.predict(img1, img2)
+                regions = regions_from_mask(mask)
+                fraction = float(mask.mean())
+                overlay = np.asarray(img2).copy()
+                overlay[mask] = overlay[mask] * 0.4 + np.array([255, 111, 99]) * 0.6
+                result_img = Image.fromarray(overlay)
+                summary = "MambaSCD-Tiny 地物变化监测完成"
+                rows = [["变化图斑", str(len(regions))], ["变化像素占比", f"{fraction:.2%}"]]
+                data = dict(changedPixelFraction=fraction, regions=regions, regionCount=len(regions),
+                            mask_image=image_payload(Image.fromarray(mask.astype(np.uint8)*255)))
             else:
                 # CVA baseline
                 state["stage"] = "CVA 光谱差异计算"
@@ -386,6 +409,20 @@ def infer(model_id: str, images: list[Image.Image], filenames: list[str], analys
                 }
 
         # ── 语义分割 ──────────────────────────────────────────
+        elif model_id == segearth.MODEL_ID:
+            from models.inference import render_seg_overlay
+            img = images[0].copy()
+            img.thumbnail((768, 768), Image.Resampling.LANCZOS)
+            labels, classes = segearth.segment(img, lambda stage: state.update(stage=stage))
+            counts = np.bincount(labels.ravel(), minlength=len(classes))
+            info = [dict(id=c["id"], label=c["key"], label_zh=c["name"], color=c["color"],
+                         pixels=int(n), fraction=int(n) / labels.size) for c, n in zip(classes, counts)]
+            result_img = render_seg_overlay(img, labels, info)
+            rows = [[c["label_zh"], f"{c['fraction']:.1%}"] for c in info if c["pixels"]]
+            summary = "SegEarth-OV3 地物分类完成"
+            data = {"classes": info, "mask_image": image_payload(Image.fromarray(labels)),
+                    "caveat": "CPU 适配版，岸线阴影和分块边界请对照原图复核。"}
+
         elif task == 1:
             img = images[0]
             img.thumbnail((768, 768), Image.Resampling.LANCZOS)
@@ -533,7 +570,7 @@ def _hf_cached(repo_id: str) -> bool:
 def _model_availability(model: dict, paddlers_online: bool) -> dict:
     model_id = model["id"]
     reason = change_status(model_id)
-    local_cached = True
+    local_cached = not reason if model_id == segearth.MODEL_ID else True
     if not reason and model["backend"] == "paddlers" and not paddlers_online:
         reason = "PaddleRS 微服务未连接（请通过 ./start.sh 启动完整服务）。"
     elif model["backend"] == "hf" and model_id in HF_IDS:
@@ -604,6 +641,7 @@ def _call_paddlers_checked(paddlers_model_id: str, images: list) -> dict:
 app.include_router(advanced_router(
     inference_lock,
     {key: HF_IDS[key] for key in ("segformer-loveda", "segformer-rs")},
+    inference_state=state,
     changeformer_weight=CF_WEIGHTS["changeformer"],
     seg_change_ids={"segformer-ade": HF_IDS["segformer-ade"]},
     paddlers_caller=_call_paddlers_checked,

@@ -28,6 +28,7 @@ let mapDefaultTarget='task-1';
 const samples=[
 [
   {name:'LEVIR-CD · 建筑新增变化 ① (前期→后期)',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_00_pre.jpg','assets/samples/levir_00_post.jpg']},
+  {name:'SECOND · 00004 地物变化（MambaSCD-Tiny）',model:'mambascd-tiny',files:['assets/samples/second_00004/T1.png','assets/samples/second_00004/T2.png']},
   {name:'LEVIR-CD · Test50 典型片区 (GeoView)',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/geoview/levircd_test50_t1.png','assets/samples/geoview/levircd_test50_t2.png']},
   {name:'LEVIR-CD · 建筑变化 ② (前期→后期)',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_02_pre.jpg','assets/samples/levir_02_post.jpg']},
   {name:'LEVIR-CD · 纯林地无建筑对照 (零误报验证)',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_01_pre.jpg','assets/samples/levir_01_post.jpg']},
@@ -36,6 +37,8 @@ const samples=[
   {name:'上海南汇海岸 · 2016 → 2019',dates:['2016-07-20','2019-07-29'],files:['assets/shanghai-2016.jpg','assets/shanghai-2019.jpg']}
 ],
 [
+  {name:'河道与岸线 · SegEarth-OV3 实测样图',files:['assets/samples/geoview/river_river62.png']},
+  {name:'科隆城区 · SegEarth-OV3 实测样图',files:['assets/samples/koeln_50_crop.png']},
   {name:'iSAID · 港口码头与停泊船舶 (FactSeg 推荐)',files:['assets/samples/geoview/harbor_harbor70.png']},
   {name:'iSAID · 机场停机坪与飞机 (FactSeg 推荐)',files:['assets/samples/geoview/airplane_airplane23.png']},
   {name:'LoveDA · 城市建成区与水系 (SegFormer 推荐)',files:['assets/samples/urban.jpg']},
@@ -498,6 +501,9 @@ async function loadSample(index){
       sourceLabel: `数据集标称分辨率 (${s.gsdMeters} m/px · 无地理坐标)`,
     } : null;
     loaded.forEach((image,i)=>{ image.sourceInfo = {type:'sample', sample:s.name, acquisitionDate:s.dates?.[i] || null, geoMeta: sampleGeo}; });
+    if (s.model && [...el('model-select').options].some(o=>o.value===s.model && !o.disabled)) {
+      el('model-select').value=s.model; el('model-select').onchange();
+    }
     images=loaded;files=s.files.map(url=>url.split('/').pop());syncGsdInputFromImages();clearOutput();status('样例已就绪。');
   }catch(e){if(token===revision)status(e.message,true)}
   if(token===revision)updateControls();
