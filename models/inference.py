@@ -34,7 +34,7 @@ _seg_lock = threading.Lock()
 # LoveDA class definitions
 # ---------------------------------------------------------------------------
 
-LOVEDA_ID2LABEL = {
+LOVEDA_PALETTE_LABELS = {
     0: "background",
     1: "building",
     2: "road",
@@ -45,6 +45,7 @@ LOVEDA_ID2LABEL = {
 }
 
 LOVEDA_LABEL2ZH = {
+    "ignore":       "未判定",
     "background":   "背景",
     "building":     "建筑",
     "road":         "道路",
@@ -118,25 +119,38 @@ def run_segmentation(img: Image.Image, model_id: str,
     cfg = model.config
     id2label: dict = getattr(cfg, "id2label", {})
 
+    # Keep the ground sampling distance of LoveDA tiles. Shift the last window
+    # inward at image edges and copy only pixels not covered by earlier windows.
+    label_map = np.empty((H0, W0), dtype=np.int32)
     with torch.inference_mode():
-        inputs = processor(images=rgb, return_tensors="pt")
-        outputs = model(**inputs)
-        logits = outputs.logits   # (1, C, H/4, W/4)
-        upsampled = F.interpolate(logits, size=(H0, W0), mode="bilinear", align_corners=False)
-        label_map = upsampled[0].argmax(dim=0).numpy().astype(np.int32)
+        for y in range(0, H0, tile_size):
+            for x in range(0, W0, tile_size):
+                left = max(0, min(x, W0 - tile_size))
+                top = max(0, min(y, H0 - tile_size))
+                tile = rgb.crop((left, top, min(W0, left + tile_size), min(H0, top + tile_size)))
+                inputs = processor(images=tile, return_tensors="pt")
+                logits = model(**inputs).logits
+                labels = F.interpolate(logits, size=tile.size[::-1], mode="bilinear",
+                                       align_corners=False)[0].argmax(0).numpy()
+                label_map[y:y+tile_size, x:x+tile_size] = labels[y-top:, x-left:]
 
     # Build class summary
     unique, counts = np.unique(label_map, return_counts=True)
     total_px = H0 * W0
+    colors = {key: LOVEDA_PALETTE[i] for i, key in LOVEDA_PALETTE_LABELS.items()}
+    colors["ignore"] = (48, 52, 58)
     class_info = []
     for cls_id, cnt in zip(unique.tolist(), counts.tolist()):
         label = id2label.get(cls_id, id2label.get(str(cls_id), f"class_{cls_id}"))
-        # Try LoveDA palette first, then generic
-        color = LOVEDA_PALETTE.get(cls_id, _default_color(cls_id))
+        # The checkpoint reserves 0 for Ignore; the shared colour palette starts at Background.
+        key = label.lower()
+        if key == "agricultural":
+            key = "agriculture"
+        color = colors.get(key, _default_color(cls_id))
         class_info.append({
             "id": cls_id,
             "label": label,
-            "label_zh": LOVEDA_LABEL2ZH.get(label, label),
+            "label_zh": LOVEDA_LABEL2ZH.get(key, label),
             "pixels": int(cnt),
             "fraction": float(cnt / total_px),
             "color": list(color),

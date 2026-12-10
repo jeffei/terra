@@ -12,7 +12,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from change_detection import labeled_regions_from_mask, otsu_threshold, tiled_probability
-from models import mambascd, segearth
+from models import dino_rs, mambascd, segearth
 from models.inference import LOVEDA_PALETTE, _load_seg_model, changeformer_predictor
 
 ROOT = Path(__file__).resolve().parent
@@ -95,12 +95,15 @@ ROLE_MAP = {
     'storage_tank': 'building',
     'harbor': 'building',
     'road': 'road',
+    'impervious': 'land',
     'bridge': 'road',
     'roundabout': 'road',
     'water': 'water',
     'river': 'water',
     'sea': 'water',
     'swimming_pool': 'water',
+    'bareland': 'barren',
+    'cropland': 'agricultural',
     'barren': 'barren',
     'unused_land': 'barren',
     'earth': 'barren',
@@ -164,6 +167,7 @@ PADDLERS_CLASS_DEFS = {
 }
 
 TRANSITION_STYLE = {
+    'unclassified': {'label': '地类待判定', 'risk': 'medium', 'color': [160, 160, 160]},
     'construction': {'label': '疑似新增建设', 'risk': 'high', 'color': [255, 76, 65]},
     'demolition': {'label': '疑似拆除/场地清表', 'risk': 'high', 'color': [255, 168, 52]},
     'building_update': {'label': '建筑扩改建', 'risk': 'medium', 'color': [255, 132, 92]},
@@ -291,8 +295,10 @@ def _paddlers_classes(seg_model_id):
 
 def _classify_transition(t1_info, t2_info, detector):
     r1, r2 = t1_info['role'], t2_info['role']
-    learned_cd = detector in {'changeformer', 'paddlers:changeformer-levircd', 'paddlers:bit-levircd'}
-    if 'cloud' in (r1, r2) or 'shadow' in (r1, r2):
+    learned_cd = detector in {dino_rs.CHANGE, mambascd.MODEL_ID, 'changeformer', 'paddlers:changeformer-levircd', 'paddlers:bit-levircd'}
+    if 'ignore' in (r1, r2):
+        cat = 'unclassified'
+    elif 'cloud' in (r1, r2) or 'shadow' in (r1, r2):
         cat = 'cloud_noise'
     elif 'mobile' in (r1, r2):
         cat = 'mobile_activity'
@@ -347,6 +353,8 @@ def semantic_change(
 
     if detector == mambascd.MODEL_ID:
         change_mask, t1_map, t2_map = mambascd.predict(w1, w2)
+    elif detector == dino_rs.CHANGE:
+        change_mask = dino_rs.predict(detector, w1, w2)
     elif detector == 'changeformer':
         if not changeformer_weight or not Path(changeformer_weight).is_file():
             raise HTTPException(422, '缺少 ChangeFormer V6 任务权重，请改用 CVA 或补充权重文件。')
@@ -360,20 +368,29 @@ def semantic_change(
         if not mask_b64:
             raise HTTPException(503, 'PaddleRS 变化检测未返回有效二值掩膜。')
         change_mask = _decode_b64_mask(mask_b64, w1.size) > 127
-    elif detector == 'cva-otsu':
+    elif detector in {'cva-otsu', 'cva-fixed'}:
         a = np.asarray(w1, dtype=np.float32)
         b = np.asarray(w2, dtype=np.float32)
         diff = np.sqrt(np.mean((a - b) ** 2, axis=2))
-        change_mask = diff > otsu_threshold(diff)
+        change_mask = diff > (otsu_threshold(diff) if detector == 'cva-otsu' else 35)
     else:
         raise HTTPException(422, '不支持的变化检测模型。')
 
     regions, labels_cc, cc_ids = labeled_regions_from_mask(change_mask, min_pixels=12)
     resolved_seg_key = seg_model_key or seg_model_id
-    if detector == mambascd.MODEL_ID:
-        resolved_seg_key = 'SECOND'
+    if resolved_seg_key == 'SECOND':
+        if detector != mambascd.MODEL_ID:
+            _, t1_map, t2_map = mambascd.predict(w1, w2)
         classes = [dict(id=i, name=n, role=r, color=c, assignable=i != 0)
                    for i, (n,r,c) in enumerate(mambascd.CLASSES)]
+    elif resolved_seg_key == segearth.MODEL_ID:
+        t1_map, classes = segearth.segment(w1, lambda _: None)
+        t2_map, _ = segearth.segment(w2, lambda _: None)
+        classes = [dict(c, role=ROLE_MAP.get(c['key'], 'background')) for c in classes]
+    elif resolved_seg_key == dino_rs.SEG:
+        classes = [dict(c, role=ROLE_MAP.get(c['key'], 'background')) for c in dino_rs.CLASSES]
+        t1_map = dino_rs.predict(dino_rs.SEG, w1)
+        t2_map = dino_rs.predict(dino_rs.SEG, w2)
     elif resolved_seg_key in PADDLERS_CLASS_DEFS:
         if not paddlers_caller:
             raise HTTPException(503, 'PaddleRS 微服务未配置，请改用 SegFormer 系列语义模型。')
@@ -518,6 +535,7 @@ def advanced_router(lock, model_ids, changeformer_weight=None, seg_change_ids=No
         info = sam_status()
         info['changeformerAvailable'] = cf_ckpt.is_file()
         info['semanticChangeAvailable'] = True
+        info['mmDinoReason'] = dino_rs.unavailable_reason(dino_rs.SEG)
         info['segEarthReason'] = segearth.unavailable_reason()
         return info
 
@@ -525,12 +543,14 @@ def advanced_router(lock, model_ids, changeformer_weight=None, seg_change_ids=No
     def run_semantic_change(
         files: list[UploadFile] = File(...),
         detector: str = Form('changeformer'),
-        seg_model: str = Form('segformer-loveda'),
+        seg_model: str = Form(None),
         analysis_mode: str = Form('preview'),
     ):
         if len(files) != 2:
             raise HTTPException(422, '语义变化联判需要提供前期 (T1) 与后期 (T2) 两张影像。')
-        if detector != mambascd.MODEL_ID and seg_model not in semantic_seg_ids and seg_model not in PADDLERS_CLASS_DEFS:
+        if seg_model is None:
+            seg_model = 'SECOND' if detector == mambascd.MODEL_ID else 'segformer-loveda'
+        if seg_model not in semantic_seg_ids and seg_model not in PADDLERS_CLASS_DEFS and seg_model not in {'SECOND', dino_rs.SEG, segearth.MODEL_ID}:
             raise HTTPException(422, '不支持的语义参考模型。')
         if not lock.acquire(blocking=False):
             raise HTTPException(429, '本机正在推理，请稍后再试。')
@@ -553,23 +573,24 @@ def advanced_router(lock, model_ids, changeformer_weight=None, seg_change_ids=No
     def run(action: str, file: UploadFile = File(...), points: str = Form('[]'), model: str = Form('segformer-loveda')):
         if action not in {'classify', 'refine'}:
             raise HTTPException(404)
-        if action == 'classify' and model not in model_ids and model != segearth.MODEL_ID:
+        if action == 'classify' and model not in model_ids and model not in (segearth.MODEL_ID, dino_rs.SEG):
             raise HTTPException(422, '不支持的分类模型。')
         if not lock.acquire(blocking=False):
             raise HTTPException(429, '本机正在推理，请稍后再试。')
         try:
             image = read_rgb(file)
-            if action == 'classify' and model == segearth.MODEL_ID:
+            if action == 'classify' and model in (segearth.MODEL_ID, dino_rs.SEG):
                 def progress(stage):
                     if inference_state is not None:
                         inference_state.update(stage=stage, model=model)
-                labels, classes = segearth.segment(image, progress)
+                segmenter = dino_rs if model == dino_rs.SEG else segearth
+                labels, classes = segmenter.segment(image, progress)
                 return {'labels': png(labels), 'classes': classes, 'model': model}
             return classify(image, model_ids[model]) if action == 'classify' else refine(image, points)
         except (ImportError, FileNotFoundError) as exc:
             raise HTTPException(503, f'缺少模型或运行依赖，请检查本机模型安装。{exc}')
         finally:
-            if action == 'classify' and model == segearth.MODEL_ID and inference_state is not None:
+            if action == 'classify' and model in (segearth.MODEL_ID, dino_rs.SEG) and inference_state is not None:
                 inference_state['stage'] = '空闲'
             lock.release()
     return router

@@ -40,7 +40,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw, UnidentifiedImageError
-from models import mambascd, segearth
+from models import dino_rs, mambascd, segearth
 from advanced import advanced_router
 from change_detection import building_change_result, otsu_threshold, regions_from_mask, tiled_probability
 from transformers import pipeline
@@ -80,6 +80,9 @@ MODELS = [
     {"id": mambascd.MODEL_ID, "task": 0, "backend": "torch",
      "name": "MambaSCD-Tiny · SECOND 地物变化",
      "desc": "联合识别变化区域与前后地类，适用于高分辨率已配准影像。"},
+    {"id": dino_rs.CHANGE, "task": 0, "backend": "torch",
+     "name": "ChangeDINO · SYSU-CD 地物变化",
+     "desc": "DINOv3 双时相二值检测，需预先配准。CPU 按 256 像素分块，耗时较长。"},
     {"id": "cva-otsu",       "task": 0, "backend": "torch",
      "name": "CVA + Otsu · 光谱差异变化检测（基线）",
      "desc": "无深度学习权重的传统光谱统计基线，适合跨传感器/水域/海岸变化初筛。"},
@@ -98,10 +101,13 @@ MODELS = [
      "name": "PaddleRS DeepLabV3+ · RSSEG 5类遥感地物 ★★",
      "desc": "PaddleRS DeepLabV3+ 静态推理模型，支持云层/阴影/冰雪/水体/陆地 5 类地物语义分割。"},
     # ── 语义分割 ─────────────────────────── HF ★ ──
-    {"id": "segformer-loveda",    "task": 1, "backend": "hf",
+    {"id": "segformer-loveda",    "task": 1, "backend": "hf", "maxAnalysisSide": 1024,
      "name": "SegFormer-B2 · LoveDA 城乡地物分类 ★",
      "desc": "在 LoveDA 数据集（建筑/道路/水体/裸地/林地/农业/背景 7 类）上微调；适用中国城乡场景。"},
-    {"id": segearth.MODEL_ID, "task": 1, "backend": "onnx", "semanticChange": False,
+    {"id": dino_rs.SEG, "task": 1, "backend": "torch",
+     "name": "MM-DINO · Potsdam 城市地物",
+     "desc": "单模态 RGB 六类分割，包含不透水面、建筑、低矮植被、树木、车辆和其他杂物，无水体类。"},
+    {"id": segearth.MODEL_ID, "task": 1, "backend": "onnx",
      "name": "SegEarth-OV3 · SAM 3 地物分类（CPU 适配）",
      "desc": "9 类地物，语义与实例掩膜融合。单块约需数分钟。"},
     {"id": "segformer-rs",         "task": 1, "backend": "hf",
@@ -137,6 +143,8 @@ CF_WEIGHTS = {
 
 
 def change_status(model_id):
+    if model_id in dino_rs.FILES:
+        return dino_rs.unavailable_reason(model_id)
     if model_id == mambascd.MODEL_ID:
         return mambascd.unavailable_reason()
     if model_id == segearth.MODEL_ID:
@@ -366,15 +374,19 @@ def infer(model_id: str, images: list[Image.Image], filenames: list[str], analys
                 probability = tiled_probability(img1, img2, changeformer_predictor(CF_WEIGHTS[model_id]))
                 res = building_change_result(probability, img2, MODEL_BY_ID[model_id]["name"], "ChangeFormer V6")
                 result_img, summary, rows, data = res["result_img"], res["summary"], res["rows"], res["data"]
-            elif model_id == mambascd.MODEL_ID:
-                state["stage"] = "MambaSCD-Tiny 双时相推理中"
-                mask, _, _ = mambascd.predict(img1, img2)
+            elif model_id in (mambascd.MODEL_ID, dino_rs.CHANGE):
+                name = MODEL_BY_ID[model_id]["name"]
+                state["stage"] = name + " 双时相推理中"
+                if model_id == dino_rs.CHANGE:
+                    mask = dino_rs.predict(model_id, img1, img2)
+                else:
+                    mask, _, _ = mambascd.predict(img1, img2)
                 regions = regions_from_mask(mask)
                 fraction = float(mask.mean())
                 overlay = np.asarray(img2).copy()
                 overlay[mask] = overlay[mask] * 0.4 + np.array([255, 111, 99]) * 0.6
                 result_img = Image.fromarray(overlay)
-                summary = "MambaSCD-Tiny 地物变化监测完成"
+                summary = name + "监测完成"
                 rows = [["变化图斑", str(len(regions))], ["变化像素占比", f"{fraction:.2%}"]]
                 data = dict(changedPixelFraction=fraction, regions=regions, regionCount=len(regions),
                             mask_image=image_payload(Image.fromarray(mask.astype(np.uint8)*255)))
@@ -409,41 +421,39 @@ def infer(model_id: str, images: list[Image.Image], filenames: list[str], analys
                 }
 
         # ── 语义分割 ──────────────────────────────────────────
-        elif model_id == segearth.MODEL_ID:
+        elif model_id in (segearth.MODEL_ID, dino_rs.SEG):
             from models.inference import render_seg_overlay
             img = images[0].copy()
             img.thumbnail((768, 768), Image.Resampling.LANCZOS)
-            labels, classes = segearth.segment(img, lambda stage: state.update(stage=stage))
+            segmenter = dino_rs if model_id == dino_rs.SEG else segearth
+            labels, classes = segmenter.segment(img, lambda stage: state.update(stage=stage))
             counts = np.bincount(labels.ravel(), minlength=len(classes))
             info = [dict(id=c["id"], label=c["key"], label_zh=c["name"], color=c["color"],
                          pixels=int(n), fraction=int(n) / labels.size) for c, n in zip(classes, counts)]
             result_img = render_seg_overlay(img, labels, info)
             rows = [[c["label_zh"], f"{c['fraction']:.1%}"] for c in info if c["pixels"]]
-            summary = "SegEarth-OV3 地物分类完成"
+            summary = MODEL_BY_ID[model_id]["name"] + "分类完成"
             data = {"classes": info, "mask_image": image_payload(Image.fromarray(labels)),
                     "caveat": "CPU 适配版，岸线阴影和分块边界请对照原图复核。"}
 
         elif task == 1:
-            img = images[0]
-            img.thumbnail((768, 768), Image.Resampling.LANCZOS)
+            img = images[0].copy()
+            limit = MODEL_BY_ID[model_id].get("maxAnalysisSide", 768)
+            img.thumbnail((limit, limit), Image.Resampling.LANCZOS)
             hf_id = HF_IDS[model_id]
 
             if model_id == "segformer-loveda":
                 # Use our custom inference path for LoveDA (better colour rendering)
                 state["stage"] = f"载入分割模型：{hf_id}"
-                from models.inference import run_segmentation, render_seg_overlay, LOVEDA_LABEL2ZH
-                state["stage"] = "SegFormer-B2 LoveDA 推理中"
+                from models.inference import run_segmentation, render_seg_overlay
+                state["stage"] = "SegFormer-B2 LoveDA 分块推理中"
                 label_map, class_info = run_segmentation(img, hf_id)
                 result_img = render_seg_overlay(img, label_map, class_info)
                 rows = [[ci["label_zh"], f"{ci['fraction']:.1%}"] for ci in class_info]
                 summary = f"LoveDA 地物分类完成 · {len(class_info)} 类"
                 data = {
-                    "classes": [
-                        {"label": ci["label"], "label_zh": ci["label_zh"],
-                         "pixels": ci["pixels"], "fraction": ci["fraction"],
-                         "color": ci["color"]}
-                        for ci in class_info
-                    ],
+                    "classes": class_info,
+                    "mask_image": image_payload(Image.fromarray(label_map.astype(np.uint8))),
                     "dataset": "LoveDA（城乡遥感地物，7类）",
                     "caveat": "SegFormer-B2 在 LoveDA 数据集上微调，适用城乡混合场景；港区、机场等特殊地物可能归入背景或建筑类。",
                 }
@@ -461,17 +471,21 @@ def infer(model_id: str, images: list[Image.Image], filenames: list[str], analys
                     preds = loaded_pipeline(img)
                 overlay = np.asarray(img, dtype=np.float32).copy()
                 rows, classes = [], []
+                labels = np.full((img.height, img.width), 255, dtype=np.uint8)
                 for i, pred in enumerate(preds):
                     msk = np.asarray(pred["mask"].resize(img.size, Image.Resampling.NEAREST)) > 0
                     color = GENERIC_PALETTE[i % len(GENERIC_PALETTE)]
                     overlay[msk] = overlay[msk] * 0.4 + np.array(color) * 0.6
                     lbl = pred["label"]
                     rows.append([LABEL_ZH.get(lbl, lbl), f"{msk.mean():.1%}"])
-                    classes.append({"label": lbl, "pixels": int(msk.sum()), "color": color})
+                    labels[msk] = i
+                    classes.append({"id": i, "label": lbl, "label_zh": LABEL_ZH.get(lbl, lbl),
+                                    "pixels": int(msk.sum()), "fraction": float(msk.mean()), "color": color})
                 result_img = Image.fromarray(overlay.astype(np.uint8))
                 summary = f"语义分割完成 · {len(classes)} 类"
                 data = {
                     "classes": classes,
+                    "mask_image": image_payload(Image.fromarray(labels)),
                     "caveat": "通用 ADE20K 模型使用非遥感场景类别，分类精度仅供参考。",
                 }
 
@@ -570,7 +584,7 @@ def _hf_cached(repo_id: str) -> bool:
 def _model_availability(model: dict, paddlers_online: bool) -> dict:
     model_id = model["id"]
     reason = change_status(model_id)
-    local_cached = not reason if model_id == segearth.MODEL_ID else True
+    local_cached = not reason if model_id in (*dino_rs.FILES, segearth.MODEL_ID) else True
     if not reason and model["backend"] == "paddlers" and not paddlers_online:
         reason = "PaddleRS 微服务未连接（请通过 ./start.sh 启动完整服务）。"
     elif model["backend"] == "hf" and model_id in HF_IDS:

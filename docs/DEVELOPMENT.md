@@ -47,7 +47,7 @@ PaddleRS 微服务 paddlers_svc.py (:8755, paddlers_env)
 | [models/inference.py](../models/inference.py) | PyTorch `ChangeFormer V6` TorchScript 预测器封装及 HF `SegFormer` 懒加载与色彩映射。 |
 | [paddlers_models/](../paddlers_models/) | PaddleRS 动态图网络结构（`cd/bit.py`、`cd/changeformer.py`、`seg/factseg.py` 等）。 |
 | [prepare_changeformer.py](../prepare_changeformer.py) | 从上游 `ChangeFormerV6` checkpoint 校验 SHA-256 摘要，导出 TorchScript（`changeformer_v6_levir.pt`）并等价转换线性层转置权重为 `changeformer_v6_levir.pdparams`。 |
-| [dist/index.html](../dist/index.html) / [app.js](../dist/app.js) / [workbench.js](../dist/workbench.js) / [engine.js](../dist/engine.js) | 首页总览、能力中心工作台、三联图斑核查台、案例演示与模型结果渲染。 |
+| [dist/index.html](../dist/index.html) / [app.js](../dist/app.js) / [workbench.js](../dist/workbench.js) / [engine.js](../dist/engine.js) | 首页总览、能力中心工作台、三联图斑核查台与模型结果渲染。 |
 | [dist/map-view.js](../dist/map-view.js) | 基于 Leaflet 的卫星地图取图模块，含 `wgs84ToGcj02` / `gcj02ToWgs84` 坐标转换、Web Mercator 逐像素地面分辨率 `gsdMetersX` / `gsdMetersY` 计算。 |
 | [dist/change-utils.mjs](../dist/change-utils.mjs) | 前后端/测试共用的纯函数库：`pixelToLonLat`、`formatPhysicalArea`（`㎡` 与 `亩`，`SQM_PER_MU = 2000/3`）、`originalRegions`、`buildGeoJsonFeatureCollection`、`colorMask`、`csvCell`（CSV 公式注入转义）。 |
 | [dist/advanced.html](../dist/advanced.html) / [advanced.js](../dist/advanced.js) / [semantic-change.js](../dist/semantic-change.js) | 高级应用页面、可折叠左侧抽屉导航、App 1（地物解译精修）与 App 2（语义变化联判：动态拉取 `/api/models` 同步能力中心模型列表、四联对照/风险叠加/卷帘对比/逐图斑审核导出）。 |

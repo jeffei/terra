@@ -1,0 +1,61 @@
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+from fastapi import HTTPException
+from PIL import Image
+
+import advanced
+import server
+from models import dino_rs as dino
+
+
+class DinoTests(unittest.TestCase):
+    def test_tiling_preserves_coordinates_and_pairing(self):
+        for h, w in ((3, 5), (17, 8), (13, 21), (16, 16)):
+            a = np.arange(h*w*3, dtype=np.uint8).reshape(h, w, 3)
+            b = np.flip(a, axis=0)
+            def classify(x, y):
+                self.assertEqual(x.shape, (8, 8, 3))
+                return x[:, :, 0] ^ y[:, :, 2]
+            labels = dino.tiled([a, b], 8, classify)
+            np.testing.assert_array_equal(labels, a[:, :, 0] ^ b[:, :, 2])
+
+    def test_missing_weights_block_inference(self):
+        with patch.object(dino, 'unavailable_reason', return_value='缺少权重'):
+            for model in dino.FILES:
+                entry = server._model_availability(server.MODEL_BY_ID[model], True)
+                self.assertFalse(entry['available'])
+                self.assertFalse(entry['localCached'])
+                with self.assertRaises(HTTPException):
+                    server.infer(model, [], [])
+
+    def test_semantic_change_uses_both_models(self):
+        image = Image.new('RGB', (19, 13))
+        mask = np.ones((13, 19), bool)
+        labels = mask.astype(np.uint8)
+        with patch.object(dino, 'predict', side_effect=[mask, labels, labels*3]) as predict:
+            result = advanced.semantic_change(image, image, dino.CHANGE, dino.SEG, 'detail', None)
+        self.assertEqual([c.args[0] for c in predict.call_args_list], [dino.CHANGE, dino.SEG, dino.SEG])
+        self.assertEqual(result['regionCount'], 1)
+        self.assertEqual(len(result['classes']), 6)
+
+    def test_mamba_detector_respects_selected_segmentation(self):
+        image = Image.new('RGB', (19, 13))
+        mask = np.ones((13, 19), bool)
+        labels = mask.astype(np.uint8)
+        with patch.object(advanced.mambascd, 'predict', return_value=(mask, labels, labels)) as joint:
+            with patch.object(dino, 'predict', side_effect=[labels, labels * 3]) as segment:
+                result = advanced.semantic_change(image, image, advanced.mambascd.MODEL_ID, dino.SEG, 'preview', None)
+            joint.assert_called_once()
+            self.assertEqual(segment.call_count, 2)
+            self.assertEqual(result['segModel'], dino.SEG)
+            self.assertEqual(result['regions'][0]['t2Class'], '树木')
+
+    def test_segmentation_catalog_and_output(self):
+        image = Image.new('RGB', (19, 13))
+        with patch.object(dino, 'unavailable_reason', return_value=''), \
+                patch.object(dino, 'predict', return_value=np.ones((13, 19), np.uint8)):
+            result = server.infer(dino.SEG, [image], ['im.png'])
+        self.assertEqual(result['data']['classes'][1]['pixels'], 247)
+        self.assertEqual(result['data']['model'], dino.SEG)

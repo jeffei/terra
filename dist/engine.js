@@ -29,6 +29,6 @@ export async function backendRun(model,images,filenames,status,analysisMode="pre
     }
     const result=await response.json();
     const image=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error('结果图无法读取'));image.src=result.image});
-    return {canvas:canvasFor(image,images.length===2?Math.max(image.width,image.height):512),summary:result.summary,rows:result.rows,data:result.data};
+    return {canvas:canvasFor(image,images.length===2||result.data.classes?Math.max(image.width,image.height):512),summary:result.summary,rows:result.rows,data:result.data};
   }finally{clearInterval(timer)}
 }

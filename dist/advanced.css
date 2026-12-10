@@ -70,3 +70,62 @@
 .stage{overflow:auto;max-height:72vh}.stage.native{display:block;text-align:left}.stage.native canvas{max-width:none;max-height:none}.advanced-grid>*{min-width:0}
 #map-picker{width:min(1140px,95vw);max-width:95vw;max-height:90vh;padding:18px;background:#101d27;color:#edf4f8}
 #view.brushing{touch-action:none}
+
+#app-semantic-cd .viewer {position:static}
+#app-semantic-cd [hidden] {display:none}
+.scd-demo-controls {display:flex;align-items:center;flex-wrap:wrap;gap:16px 28px;margin:16px 0 20px;padding:16px;border:1px solid var(--line);border-radius:10px}
+.scd-demo-controls label {flex:1 1 265px}
+.scd-demo-controls select {margin-bottom:0}
+#scd-leading small {display:block}
+#scd-leading small {color:var(--muted);margin:4px 0}
+.scd-settings {border:1px solid var(--line);border-radius:10px;padding:14px}
+.scd-settings summary {cursor:pointer;font-weight:650}
+.scd-settings[open] summary {margin-bottom:14px}
+#scd-leading {display:grid;gap:6px;max-height:24rem;overflow-y:auto;padding:3px}
+#scd-leading button {width:100%;text-align:left;padding:8px 12px;background:transparent;color:inherit;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+#scd-leading button:is(:hover,:focus-visible,[aria-pressed="true"]) {border-color:#ffe082;background:#2a291f}
+.scd-overlay-frame {position:relative;max-width:100%}
+.scd-overlay-frame canvas {display:block}
+.scd-selected-region {fill:#ffe082;fill-opacity:.22;stroke:#ffe082;stroke-width:3;vector-effect:non-scaling-stroke}
+@media(prefers-reduced-motion:no-preference){
+  .scd-pulse {animation:scd-region-pulse 700ms ease-in-out 3}
+  @keyframes scd-region-pulse {50%{fill-opacity:.7;stroke:#fff;stroke-width:5}}
+}
+#app-semantic-cd .scd-overlay-wrap canvas {width:auto;height:auto;max-width:100%}
+@media(max-width:800px){#app-semantic-cd .scd-preview-pair{grid-template-columns:repeat(2,minmax(0,1fr))}.scd-demo-controls button{flex:1 0 auto}}
+
+/* Single-image interpretation and review */
+#app-seg-refine [hidden] {display:none}
+#app-seg-refine h2 {margin:0}
+.ref-setup {display:grid;grid-template-columns:1fr 1.2fr auto;align-items:end;gap:16px;margin:12px 0}
+.ref-field,.ref-workspace>* {min-width:0}
+.ref-field>div,.ref-results-head {display:flex;align-items:center;gap:8px}
+.ref-field label,.ref-review label {font-size:13px;color:var(--secondary-ink)}
+.ref-field>div select {min-width:0;margin:4px 0 0}
+.ref-field button {white-space:nowrap}
+.ref-source {position:relative}
+.ref-source summary {cursor:pointer;padding:8px;color:var(--active)}
+.ref-source>div {position:absolute;right:0;z-index:5;width:min(300px,80vw);padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.ref-source p,.ref-review p,.ref-results p {font-size:13px;margin:6px 0 12px}
+.ref-workspace {display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,30%);gap:12px;align-items:start}
+.ref-view .bar {justify-content:flex-end}
+.ref-view .bar h2 {margin-right:auto!important}
+.ref-view .bar label {display:flex;gap:6px;align-items:center}
+.ref-view .stage {display:grid;place-items:center;min-height:220px;border-radius:6px}
+.ref-view .stage:not(.native) canvas {width:min(100%,var(--ref-fit-width));height:auto;max-height:none}
+.ref-view .stage.native {display:block}
+.ref-review .buttons {justify-content:flex-start}
+#ref-progress {border-bottom:1px solid var(--line);padding-bottom:12px;font-variant-numeric:tabular-nums}
+.ref-results {margin-top:12px}
+.ref-results-head {justify-content:space-between;flex-wrap:wrap}
+.ref-results .buttons {margin:0}
+.ref-results #stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:6px}
+.ref-results .stat {display:grid;gap:2px;text-align:left;background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.ref-results .stat:hover,.ref-results .stat:focus-visible {border-color:var(--active)}
+.ref-results .stat span:last-child,#ref-download {color:var(--secondary-ink);font-size:12px}
+#ref-download:not(:empty) {display:block;margin-top:8px}
+@media(max-width:800px){
+  .ref-setup,.ref-workspace {grid-template-columns:minmax(0,1fr)}
+  .ref-source>div {left:0;right:auto}
+  .ref-view .bar {justify-content:flex-start}
+}

@@ -7,46 +7,22 @@ import {
 
 const $ = (id) => document.getElementById(id);
 
+const SECOND_SAMPLE = {
+  id: 'second00004', name: 'SECOND 00004 · 植被转为非植被地表',
+  detector: 'mambascd-tiny', segModel: 'SECOND',
+  files: ['assets/samples/second_00004/T1.png', 'assets/samples/second_00004/T2.png'],
+};
+
 const SAMPLES = [
+  SECOND_SAMPLE,
   {
     id: 'levir00',
-    name: 'LEVIR-CD · 新增建筑与林缘对比 (0.5 m/px)',
+    name: 'LEVIR-CD+ 00 · 成片住宅新建（0.5 m/px）',
     detector: 'changeformer',
     segModel: 'segformer-loveda',
     gsd: 0.5,
     files: ['assets/samples/levir_00_pre.jpg', 'assets/samples/levir_00_post.jpg'],
     dates: ['前期 T1', '后期 T2'],
-  },
-  {
-    id: 'second00004', name: 'SECOND · 00004 地物变化（含人工标注）',
-    detector: 'mambascd-tiny', files: ['assets/samples/second_00004/T1.png','assets/samples/second_00004/T2.png'],
-  },
-  {
-    id: 'levir02',
-    name: 'LEVIR-CD · 跨季节建筑与植被区分 (0.5 m/px)',
-    detector: 'changeformer',
-    segModel: 'segformer-loveda',
-    gsd: 0.5,
-    files: ['assets/samples/levir_02_pre.jpg', 'assets/samples/levir_02_post.jpg'],
-    dates: ['前期 T1', '后期 T2'],
-  },
-  {
-    id: 'levir01',
-    name: 'LEVIR-CD · 纯林地季节变化对照 (0.5 m/px)',
-    detector: 'cva-otsu',
-    segModel: 'segformer-loveda',
-    gsd: 0.5,
-    files: ['assets/samples/levir_01_pre.jpg', 'assets/samples/levir_01_post.jpg'],
-    dates: ['前期 T1', '后期 T2'],
-  },
-  {
-    id: 'shanghai',
-    name: '上海南汇 · 临港海岸开发 (2016 → 2019)',
-    detector: 'cva-otsu',
-    segModel: 'segformer-loveda',
-    gsd: null,
-    files: ['assets/shanghai-2016.jpg', 'assets/shanghai-2019.jpg'],
-    dates: ['2016-07-20', '2019-07-29'],
   },
 ];
 
@@ -94,7 +70,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
   let result = null;
   let regions = [];
   let auditState = {};
-  let viewMode = 'quad'; // 'quad' | 'overlay' | 'swipe'
+  let viewMode = 'overlay'; // 'quad' | 'overlay' | 'swipe'
   let hideNoise = false;
   let filterCat = 'all';
   let page = 0;
@@ -110,9 +86,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
     const detNote = $('scd-detector-note');
     const segNote = $('scd-seg-note');
     if (detNote) detNote.textContent = detInfo?.unavailableReason || detInfo?.desc || '';
-    const joint = $('scd-detector').value === 'mambascd-tiny';
-    $('scd-seg-model').parentElement.hidden = joint;
-    if (segNote) segNote.textContent = joint ? '使用 SECOND 类别，显示变化区域的前后地类。' : segInfo?.unavailableReason || segInfo?.desc || '';
+    if (segNote) segNote.textContent = segInfo?.unavailableReason || segInfo?.desc || '';
   }
 
   function populateModelSelect(select, items) {
@@ -141,7 +115,9 @@ export function initSemanticChangeApp({ openMapPicker }) {
       if (!resp.ok) return;
       const data = await resp.json();
       modelCatalog = Array.isArray(data.models) ? data.models : [];
-      populateModelSelect($('scd-detector'), modelCatalog.filter((m) => m.task === 0 && m.id !== 'cva-fixed'));
+      const mamba = modelCatalog.find(m => m.id === 'mambascd-tiny');
+      if (mamba) modelCatalog.push({...mamba, id: 'SECOND', task: 1, name: 'MambaSCD-Tiny · SECOND 双时相地类', desc: '使用双时相语义头，只在 MambaSCD 检出的变化范围内提供地类。'});
+      populateModelSelect($('scd-detector'), modelCatalog.filter((m) => m.task === 0));
       populateModelSelect($('scd-seg-model'), modelCatalog.filter((m) => m.task === 1 && m.semanticChange !== false));
       updateModelNotes();
     } catch {}
@@ -210,10 +186,14 @@ export function initSemanticChangeApp({ openMapPicker }) {
       slots[0].img.naturalWidth === slots[1].img.naturalWidth &&
       slots[0].img.naturalHeight === slots[1].img.naturalHeight;
     $('scd-run').disabled = busy || !sameSize;
-    ['scd-sample', 'scd-load-sample', 'scd-file-t1', 'scd-file-t2', 'scd-map-t1', 'scd-map-t2', 'scd-detector', 'scd-seg-model', 'scd-mode', 'scd-gsd'].forEach((id) => {
+    ['scd-sample', 'scd-file-t1', 'scd-file-t2', 'scd-map-t1', 'scd-map-t2', 'scd-detector', 'scd-seg-model', 'scd-mode', 'scd-gsd'].forEach((id) => {
       $(id).disabled = busy;
     });
     const hasResult = Boolean(result);
+    $('scd-results').hidden = !hasResult;
+    $('scd-exports').hidden = !hasResult;
+    $('scd-view-tabs').hidden = !hasResult;
+    $('scd-hide-noise').parentElement.hidden = !hasResult;
     $('scd-export-json').disabled = busy || !hasResult;
     $('scd-export-csv').disabled = busy || !hasResult;
     $('scd-export-geojson').disabled = busy || !hasResult || !Boolean(effectiveGeoMeta()?.bounds);
@@ -265,7 +245,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
     }
     const empty = document.createElement('div');
     empty.className = 'scd-empty';
-    empty.innerHTML = '<strong>双时相语义变化联判台</strong><p>在右侧选择示例或载入 T1 / T2 两期影像（支持直接从卫星地图截取），系统将联动变化检测与双时相地物分割，识别变化前后的真实地物类别并标记高关注建筑变化与植被季节干扰。</p>';
+    empty.innerHTML = '<strong>双时相语义变化联判台</strong><p>在上方选择样例或载入 T1 / T2 两期影像（支持直接从卫星地图截取），系统将联动变化检测与双时相地物分割，识别变化前后的预测地物类别并标记高关注建筑变化与植被季节干扰。</p>';
     stage.append(empty);
   }
 
@@ -309,6 +289,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
       } : null;
       await setSlot(0, loaded[0], sampleGeo, s.dates?.[0] || null);
       await setSlot(1, loaded[1], sampleGeo, s.dates?.[1] || null);
+      $('scd-gsd').value = s.gsd ?? '';
       $('second-truth').hidden = s.id !== 'second00004';
       const detOpt = [...$('scd-detector').options].find((o) => o.value === s.detector && !o.disabled);
       const segOpt = [...$('scd-seg-model').options].find((o) => o.value === s.segModel && !o.disabled);
@@ -325,7 +306,19 @@ export function initSemanticChangeApp({ openMapPicker }) {
     }
   }
 
-  function renderStage() {
+  function focusRegion(r) {
+    focusedId = r.id;
+    renderStage(true);
+    for (const button of $('scd-leading').children) {
+      button.setAttribute('aria-pressed', String(button.dataset.region === String(r.id)));
+    }
+    for (const card of $('scd-cards').querySelectorAll('.cd-card')) {
+      card.classList.toggle('focused', card.dataset.region === String(r.id));
+    }
+    $('scd-stage').scrollIntoView({ behavior: 'instant', block: 'nearest' });
+  }
+
+  function renderStage(pulse = false) {
     if (!result) {
       renderStandbyStage();
       return;
@@ -336,6 +329,23 @@ export function initSemanticChangeApp({ openMapPicker }) {
     const visibleRegions = hideNoise
       ? regions.filter((r) => !isNoiseCategory(r.transitionCategory))
       : regions;
+
+    const selected = visibleRegions.find(r => r.id === focusedId);
+    function markSelection(box) {
+      if (!selected) return;
+      const { polygon, xmin, ymin, xmax, ymax } = selected;
+      const points = polygon?.length >= 3 ? polygon : [[xmin, ymin], [xmax, ymin], [xmax, ymax], [xmin, ymax]];
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.classList.add('scd-svg-overlay');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('viewBox', `0 0 ${slots[1].img.naturalWidth} ${slots[1].img.naturalHeight}`);
+      const shape = document.createElementNS(svg.namespaceURI, 'polygon');
+      shape.setAttribute('points', points.map(p => p.join(',')).join(' '));
+      shape.classList.add('scd-selected-region');
+      if (pulse) shape.classList.add('scd-pulse');
+      svg.append(shape);
+      box.append(svg);
+    }
 
     if (viewMode === 'quad') {
       const grid = document.createElement('div');
@@ -377,6 +387,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
           });
           box.append(svg);
         }
+        markSelection(box);
         card.append(head, box);
         grid.append(card);
       });
@@ -395,6 +406,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
       const ctx = canvas.getContext('2d');
       ctx.drawImage(slots[1].img, 0, 0, w, h);
 
+      const largest = [...visibleRegions].sort((a, b) => b.pixels - a.pixels).slice(0, 3);
       visibleRegions.forEach((r) => {
         const c = r.riskColor || [255, 76, 65];
         ctx.save();
@@ -411,7 +423,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
         ctx.strokeStyle = focusedId === r.id ? '#ffe082' : `rgb(${c[0]},${c[1]},${c[2]})`;
         ctx.stroke();
 
-        if (r.id <= 25 || focusedId === r.id) {
+        if (largest.includes(r) || focusedId === r.id) {
           const label = `#${r.id} ${r.t1Class}→${r.t2Class}`;
           ctx.font = `bold ${Math.max(11, Math.round(w / 52))}px sans-serif`;
           const tw = ctx.measureText(label).width + 10;
@@ -434,7 +446,11 @@ export function initSemanticChangeApp({ openMapPicker }) {
         pill.innerHTML = `<span class="seg-swatch" style="background:rgb(${tc.color.join(',')})"></span><span>${htmlEsc(tc.label)} (${tc.count})</span>`;
         legend.append(pill);
       });
-      wrap.append(legend, canvas);
+      const frame = document.createElement('div');
+      frame.className = 'scd-overlay-frame';
+      frame.append(canvas);
+      markSelection(frame);
+      wrap.append(legend, frame);
       stage.append(wrap);
       return;
     }
@@ -473,6 +489,8 @@ export function initSemanticChangeApp({ openMapPicker }) {
       cmp.querySelector('#scd-before-img').style.clipPath = `inset(0 ${100 - swipePct}% 0 0)`;
       cmp.querySelector('#scd-swipe-div').style.left = `${swipePct}%`;
     };
+    cmp.style.aspectRatio = `${slots[1].img.naturalWidth} / ${slots[1].img.naturalHeight}`;
+    markSelection(cmp);
     swipeWrap.append(bar, cmp);
     stage.append(swipeWrap);
   }
@@ -483,7 +501,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
     if (!result?.classShifts?.length) return;
     const title = document.createElement('div');
     title.className = 'scd-shifts-title';
-    title.textContent = result.detector === 'mambascd-tiny' ? '变化区域各地类占全图比例（T1 → T2）' : '全图地物覆盖消长对照（T1 → T2）';
+    title.textContent = result.segModel === 'SECOND' ? '变化区域各地类占全图比例（T1 → T2）' : '全图地物覆盖消长对照（T1 → T2）';
     const list = document.createElement('div');
     list.className = 'scd-shifts-grid';
     result.classShifts
@@ -538,6 +556,21 @@ export function initSemanticChangeApp({ openMapPicker }) {
       </div>
     `;
 
+    const leading = regions.filter(r => !hideNoise || !isNoiseCategory(r.transitionCategory))
+      .sort((a, b) => b.pixels - a.pixels).slice(0, 10);
+    const list = $('scd-leading');
+    list.replaceChildren();
+    for (const r of leading) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.region = r.id;
+      button.setAttribute('aria-pressed', String(focusedId === r.id));
+      button.innerHTML = `<b>#${r.id}　${htmlEsc(r.t1Class)} → ${htmlEsc(r.t2Class)}</b><small>${r.areaSqm != null ? formatPhysicalArea(r.areaSqm) : r.pixels.toLocaleString() + ' 像素'} · ${htmlEsc(RISK_LABEL[r.risk] || r.risk)}</small>`;
+      button.onclick = () => focusRegion(r);
+      list.append(button);
+    }
+    $('scd-leading-note').textContent = leading.length
+      ? `按面积列出前 ${leading.length} 处，点击定位图斑` : '当前没有可定位的变化图斑';
     $('scd-summary-box').innerHTML = `
       <div>高关注变化：<b>${highRegions.length} 处</b></div>
       <div>疑似季节/云影干扰：<b>${noiseRegions.length} 处</b></div>
@@ -548,6 +581,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
     filters.replaceChildren();
     const defs = [
       { id: 'all', label: '全部' },
+      { id: 'unclassified', label: '地类待判定', optional: true },
       { id: 'construction', label: '疑似新增建设' },
       { id: 'demolition', label: '疑似拆除/清表' },
       { id: 'building_update', label: '建筑扩改建', optional: true },
@@ -607,6 +641,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
       const card = document.createElement('div');
       card.className = `cd-card scd-risk-${r.risk} ${focusedId === r.id ? 'focused' : ''}`;
 
+      card.dataset.region = r.id;
       const badgeClass = r.risk === 'high' ? 'false' : (r.risk === 'low' ? 'confirmed' : 'unverified');
       const head = document.createElement('div');
       head.className = 'cd-card-head';
@@ -663,12 +698,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
       locBtn.type = 'button';
       locBtn.className = 'cd-btn-mini focus-btn';
       locBtn.textContent = '定位高亮';
-      locBtn.onclick = () => {
-        focusedId = r.id;
-        renderStage();
-        renderInspector();
-        $('scd-stage').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      };
+      locBtn.onclick = () => focusRegion(r);
       const confBtn = document.createElement('button');
       confBtn.type = 'button';
       confBtn.className = `cd-btn-mini confirm-btn ${st === 'confirmed' ? 'active' : ''}`;
@@ -696,7 +726,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
     if (busy || !slots[0] || !slots[1]) return;
     busy = true;
     updateControls();
-    setStatus('正在执行变化检出与双时相语义联判（CPU 推理约需 6–15 秒）…');
+    setStatus('正在执行变化检出与双时相语义联判…');
     try {
       const form = new FormData();
       form.append('files', slots[0].file, slots[0].name);
@@ -741,7 +771,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
   }
 
   // Event bindings
-  $('scd-load-sample').onclick = () => loadSample(Number(sampleSelect.value));
+  sampleSelect.onchange = () => loadSample(Number(sampleSelect.value));
   $('scd-file-t1').onchange = async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -767,8 +797,12 @@ export function initSemanticChangeApp({ openMapPicker }) {
     }
     updateControls();
   };
-  $('scd-detector').onchange = updateModelNotes;
-  $('scd-seg-model').onchange = updateModelNotes;
+  for (const id of ['scd-detector', 'scd-seg-model', 'scd-mode']) {
+    $(id).onchange = () => {
+      updateModelNotes();
+      clearResult();
+    };
+  }
   $('scd-run').onclick = runSemanticChange;
   $('scd-view-tabs').querySelectorAll('button').forEach((b) => {
     b.onclick = () => {
@@ -779,6 +813,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
   });
   $('scd-hide-noise').onchange = (e) => {
     hideNoise = e.target.checked;
+    if (hideNoise && regions.some(r => r.id === focusedId && isNoiseCategory(r.transitionCategory))) focusedId = null;
     renderStage();
     renderInspector();
   };
@@ -839,10 +874,11 @@ export function initSemanticChangeApp({ openMapPicker }) {
 
   renderStandbyStage();
   updateControls();
-  loadModelCatalog();
+  const catalogReady = loadModelCatalog();
 
   return {
-    ensureDefaultSample() {
+    async ensureDefaultSample() {
+      await catalogReady;
       if (!slots[0] && !slots[1] && !busy) {
         loadSample(0);
       }

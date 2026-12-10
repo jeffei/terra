@@ -1,8 +1,9 @@
-import {backendRun,canvasFor} from './engine.js?v=11';
+import {changeLayout, resetChangeView, showChangeView} from './change-layout.js';
+import {landcoverLayout, setupSamplePages, previewLandcover, showLandcover} from './landcover.js?v=2';
+import {backendRun,canvasFor} from './engine.js?v=12';
 import {originalRegions, colorMask, csvCell, formatPhysicalArea, buildGeoJsonFeatureCollection} from './change-utils.mjs?v=2';
 import {renderMapStudio, destroyMapStudio} from './map-view.js?v=13';
 const root=document.querySelector('#workbench');
-const caseView=document.querySelector('#case-showcase');
 function setActiveNav(selector){
   document.querySelectorAll('header nav > *').forEach(n=>n.classList.remove('on'));
   const target=document.querySelector(selector);
@@ -15,7 +16,6 @@ function showLanding(hash){
   el('view-name').textContent = capabilities ? '能力中心' : '平台总览';
   destroyMapStudio();
   root.hidden=true;
-  if(caseView)caseView.hidden=true;
   document.querySelector('main').hidden=false;
   setActiveNav('header nav a[href="'+hash+'"]');
   window.scrollTo(0,0);
@@ -27,24 +27,26 @@ let mapSavedCenter={lat:30.8975,lng:121.9330,zoom:13};
 let mapDefaultTarget='task-1';
 const samples=[
 [
-  {name:'LEVIR-CD · 建筑新增变化 ① (前期→后期)',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_00_pre.jpg','assets/samples/levir_00_post.jpg']},
-  {name:'SECOND · 00004 地物变化（MambaSCD-Tiny）',model:'mambascd-tiny',files:['assets/samples/second_00004/T1.png','assets/samples/second_00004/T2.png']},
-  {name:'LEVIR-CD · Test50 典型片区 (GeoView)',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/geoview/levircd_test50_t1.png','assets/samples/geoview/levircd_test50_t2.png']},
-  {name:'LEVIR-CD · 建筑变化 ② (前期→后期)',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_02_pre.jpg','assets/samples/levir_02_post.jpg']},
-  {name:'LEVIR-CD · 纯林地无建筑对照 (零误报验证)',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_01_pre.jpg','assets/samples/levir_01_post.jpg']},
-  {name:'AirChange · 航拍建筑变化 (GeoView)',dates:['前期 T1','后期 T2'],files:['assets/samples/geoview/airchange_Archieve_t1.png','assets/samples/geoview/airchange_Archieve_t2.png']},
-  {name:'鄱阳湖北部出湖水道 · 1995 → 2013',dates:['1995-12-07','2013-12-24'],files:['assets/samples/poyang_tm5_1995341.jpg','assets/samples/poyang_oli_2013358.jpg']},
-  {name:'上海南汇海岸 · 2016 → 2019',dates:['2016-07-20','2019-07-29'],files:['assets/shanghai-2016.jpg','assets/shanghai-2019.jpg']}
+  {name:'LEVIR-CD · 建筑新增变化 ① (前期→后期)',model:'changeformer',recommendation:'ChangeFormer V6',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_00_pre.jpg','assets/samples/levir_00_post.jpg']},
+  {name:'SECOND · 00004 地物变化（MambaSCD-Tiny）',model:'mambascd-tiny',recommendation:'MambaSCD-Tiny',files:['assets/samples/second_00004/T1.png','assets/samples/second_00004/T2.png']},
+  {name:'LEVIR-CD · Test50 典型片区 (GeoView)',model:'changeformer',recommendation:'ChangeFormer V6',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/geoview/levircd_test50_t1.png','assets/samples/geoview/levircd_test50_t2.png']},
+  {name:'LEVIR-CD · 建筑变化 ② (前期→后期)',model:'changeformer',recommendation:'ChangeFormer V6',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_02_pre.jpg','assets/samples/levir_02_post.jpg']},
+  {name:'LEVIR-CD · 纯林地无建筑对照 (零误报验证)',model:'changeformer',recommendation:'ChangeFormer V6',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_01_pre.jpg','assets/samples/levir_01_post.jpg']},
+  {name:'AirChange · 航拍建筑变化 (GeoView)',model:'changeformer',recommendation:'ChangeFormer V6',dates:['前期 T1','后期 T2'],files:['assets/samples/geoview/airchange_Archieve_t1.png','assets/samples/geoview/airchange_Archieve_t2.png']},
+  {name:'鄱阳湖北部出湖水道 · 1995 → 2013',model:'cva-otsu',recommendation:'CVA + Otsu',dates:['1995-12-07','2013-12-24'],files:['assets/samples/poyang_tm5_1995341.jpg','assets/samples/poyang_oli_2013358.jpg']},
+  {name:'上海南汇海岸 · 2016 → 2019',model:'cva-otsu',recommendation:'CVA + Otsu',dates:['2016-07-20','2019-07-29'],files:['assets/shanghai-2016.jpg','assets/shanghai-2019.jpg']}
 ],
 [
-  {name:'河道与岸线 · SegEarth-OV3 实测样图',files:['assets/samples/geoview/river_river62.png']},
-  {name:'科隆城区 · SegEarth-OV3 实测样图',files:['assets/samples/koeln_50_crop.png']},
-  {name:'iSAID · 港口码头与停泊船舶 (FactSeg 推荐)',files:['assets/samples/geoview/harbor_harbor70.png']},
-  {name:'iSAID · 机场停机坪与飞机 (FactSeg 推荐)',files:['assets/samples/geoview/airplane_airplane23.png']},
-  {name:'LoveDA · 城市建成区与水系 (SegFormer 推荐)',files:['assets/samples/urban.jpg']},
-  {name:'LoveDA · 城乡农田水网 (SegFormer 推荐)',files:['assets/samples/farmland.jpg']},
-  {name:'RSSEG · Landsat 8 云雪水体场景 ① (DeepLabV3+ 推荐)',files:['assets/samples/geoview/rsseg_1_LC81180602014116LGN00_29_photo.png']},
-  {name:'RSSEG · Landsat 8 云雪水体场景 ② (DeepLabV3+ 推荐)',files:['assets/samples/geoview/rsseg_2_LC80470252014226LGN00_11_photo.png']}
+  {name:'河道与岸线 · SegEarth-OV3 实测样图',model:'segearth-ov3',files:['assets/samples/geoview/river_river62.png']},
+  {name:'科隆城区 · SegEarth-OV3 实测样图',model:'segearth-ov3',files:['assets/samples/koeln_50_crop.png']},
+  {name:'iSAID · 港口码头与停泊船舶 (FactSeg 推荐)',model:'paddlers:factseg-isaid',files:['assets/samples/geoview/harbor_harbor70.png']},
+  {name:'iSAID · 机场停机坪与飞机 (FactSeg 推荐)',model:'paddlers:factseg-isaid',files:['assets/samples/geoview/airplane_airplane23.png']},
+  {name:'LoveDA · 城市建成区与水系 (SegFormer 推荐)',model:'segformer-loveda',gsdMeters:0.3,files:['assets/samples/loveda/3534-image.png']},
+  {name:'LoveDA · 城乡农田水网 (SegFormer 推荐)',model:'segformer-loveda',gsdMeters:0.3,files:['assets/samples/loveda/2522-image.png']},
+  {name:'RSSEG · Landsat 8 云雪水体场景 ① (DeepLabV3+ 推荐)',model:'paddlers:deeplabv3p-rsseg',files:['assets/samples/geoview/rsseg_1_LC81180602014116LGN00_29_photo.png']},
+  {name:'RSSEG · Landsat 8 云雪水体场景 ② (DeepLabV3+ 推荐)',model:'paddlers:deeplabv3p-rsseg',files:['assets/samples/geoview/rsseg_2_LC80470252014226LGN00_11_photo.png']},
+  {name:'ISPRS Potsdam · 建筑与庭院 (MM-DINO 推荐)',model:'mm-dino-potsdam',gsdMeters:0.05,files:['assets/samples/potsdam/4_10_3_4.png']},
+  {name:'ISPRS Potsdam · 行道树与车辆 (MM-DINO 推荐)',model:'mm-dino-potsdam',gsdMeters:0.05,files:['assets/samples/potsdam/5_11_4_4.png']}
 ],
 [
   {name:'RSOD · 工业储油罐区 (PP-YOLO 推荐)',files:['assets/samples/geoview/storagetanks_storagetanks08.png']},
@@ -86,7 +88,7 @@ function openImageLightbox(items, startIndex = 0) {
       tempUrls.push(u);
       return u;
     }
-    return img.src;
+    return img instanceof HTMLCanvasElement ? img.toDataURL() : img.src;
   };
   const resolved = validItems.map(it => ({
     label: it.label,
@@ -316,6 +318,7 @@ function updateUploadBoxes() {
       const slotToken = (inputRevisions[i] || 0) + 1;
       inputRevisions[i] = slotToken;
       images[i] = null; files[i] = null;
+      if (task === 0 && !images.some(Boolean)) syncGsdInputFromImages();
       clearOutput();
       updateControls();
       if (file.size > 20 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -330,7 +333,9 @@ function updateUploadBoxes() {
         images[i] = im;
         files[i] = file.name;
         clearOutput();
-        status('影像已就绪。');
+        const mismatch = task === 0 && images[0] && images[1] &&
+          (images[0].naturalWidth !== images[1].naturalWidth || images[0].naturalHeight !== images[1].naturalHeight);
+        status(mismatch ? '两期影像尺寸不一致，请配准后重新上传。' : '影像已就绪。', Boolean(mismatch));
         updateControls();
       } catch (e) {
         status(e.message, true);
@@ -339,6 +344,13 @@ function updateUploadBoxes() {
       }
     };
 
+    if (task === 1) {
+      previewLandcover(images[i], files[i], fileInput, () => {
+        if (loading) return;
+        images = []; files = []; clearOutput(); updateControls(); status('');
+      }, img => openImageLightbox([{img, label:img === images[i] ? '原图' : '分割结果', filename:files[i]}]));
+      return;
+    }
     if (hasImage) {
       const head = document.createElement('div');
       head.className = 'upload-box-head';
@@ -409,6 +421,7 @@ function updateUploadBoxes() {
         if (loading) return;
         images[i] = null;
         files[i] = null;
+        if (task === 0 && !images.some(Boolean)) syncGsdInputFromImages();
         clearOutput();
         updateControls();
       };
@@ -462,7 +475,7 @@ function syncGsdInputFromImages() {
   const base = images[1]?.sourceInfo?.geoMeta || images[0]?.sourceInfo?.geoMeta || null;
   if (base?.gsdMetersX > 0) {
     gsdInput.value = String(Number(base.gsdMetersX.toFixed(2)));
-  } else if (!images.some(Boolean)) {
+  } else {
     gsdInput.value = '';
   }
 }
@@ -474,6 +487,7 @@ function clearOutput() {
   area.replaceChildren();
 
   updateUploadBoxes();
+  if (task === 0) resetChangeView(images, samples[0]);
 
   root.querySelector('.lab-output').hidden = true;
   el('exports').hidden = true;
@@ -501,10 +515,15 @@ async function loadSample(index){
       sourceLabel: `数据集标称分辨率 (${s.gsdMeters} m/px · 无地理坐标)`,
     } : null;
     loaded.forEach((image,i)=>{ image.sourceInfo = {type:'sample', sample:s.name, acquisitionDate:s.dates?.[i] || null, geoMeta: sampleGeo}; });
+    if (s.model === 'cva-otsu') el('cva-threshold').value = 'cva-otsu';
     if (s.model && [...el('model-select').options].some(o=>o.value===s.model && !o.disabled)) {
       el('model-select').value=s.model; el('model-select').onchange();
     }
-    images=loaded;files=s.files.map(url=>url.split('/').pop());syncGsdInputFromImages();clearOutput();status('样例已就绪。');
+    images=loaded;files=s.files.map(url=>url.split('/').pop());syncGsdInputFromImages();clearOutput();
+    if (s.model && el('model-select').value !== s.model) {
+      const recommended = modelCatalog.find(item => item.id === s.model);
+      status('推荐模型 '+(recommended?.name || s.model)+' 暂不可用，请确认当前模型后再分析。', true);
+    } else status('样例已就绪。');
   }catch(e){if(token===revision)status(e.message,true)}
   if(token===revision)updateControls();
 }
@@ -559,6 +578,7 @@ async function receiveMapCapture(payload) {
 
 function render(opts = {}){
   destroyMapStudio();
+  root.classList.toggle("landcover", task === 0 || task === 1);
   revision++;
   images=[];files=[];inputRevisions=[];
 
@@ -579,7 +599,14 @@ function render(opts = {}){
   }
   setActiveNav('header nav a[href="#caps"]');
 
-  root.innerHTML=topHtml+'<div class="lab-grid"><section class="lab-config"><label for="model-select">选择模型</label><select id="model-select">'+models[task].map(([value,name])=>'<option value="'+value+'">'+name+'</option>').join('')+'</select><p class="model-note"></p><details class="method-list"><summary>其他机构方法 · 待接入评估</summary>'+methodList(task)+'</details><h3>示例材料</h3><div class="sample-list">'+samples[task].map((s,i)=>'<div class="sample-item"><button data-sample="'+i+'"><img src="'+s.files[0]+'" alt=""><span>'+s.name+'</span></button><span class="downloads">'+s.files.map((url,j)=>'<a href="'+url+'" download>下载'+(s.files.length>1?['前期','后期'][j]:'样例')+'</a>').join('')+'</span></div>').join('')+'</div><div class="upload-section-head"><h3>上传你的影像</h3><button type="button" id="open-map-picker" class="secondary map-pick-btn">从卫星地图截取</button></div><p class="meta">支持本地上传（JPG / PNG / WebP，≤ 20 MB）或直接从在线卫星地图截取区域，本机 CPU 推理。</p><div class="uploads"></div><button class="primary run" id="run-analysis" disabled>开始分析</button><p id="run-status" role="status" aria-live="polite"></p><p class="meta">PaddleRS 模型均已内置本地权重，无需等待在线下载；切换通用 HF 对比模型首次使用将拉取缓存。</p></section><section class="lab-output" hidden><div class="result-title"><h3>分析结果</h3><span>后端 CPU 推理</span></div><div id="analysis-result"></div><div id="exports" hidden><button id="export-png" class="secondary">下载结果图 PNG</button><button id="export-json" class="secondary">下载结果 JSON</button></div></section></div><p class="asset-source">内置基准数据集 · LEVIR-CD+ / AirChange（变化检测）· iSAID / RSSEG / LoveDA（地物分类）· RSOD（目标检测）· UC Merced 21类（场景识别）· 参考 PaddleCV-SIG GeoView 架构。<a target="_blank" rel="noopener" href="https://github.com/PaddleCV-SIG/GeoView">查看 GeoView 项目 ↗</a></p>';
+  if (task === 0) {
+    root.innerHTML = topHtml + changeLayout(models[0], samples[0]);
+    setupSamplePages();
+    el('cd-switch').onclick = () => showChangeView(root.querySelector('.lab-output').hidden);
+  } else if (task === 1) {
+    root.innerHTML = topHtml + landcoverLayout(models[1], samples[1]);
+    setupSamplePages();
+  } else root.innerHTML=topHtml+'<div class="lab-grid"><section class="lab-config"><label for="model-select">选择模型</label><select id="model-select">'+models[task].map(([value,name])=>'<option value="'+value+'">'+name+'</option>').join('')+'</select><p class="model-note"></p><details class="method-list"><summary>其他机构方法 · 待接入评估</summary>'+methodList(task)+'</details><h3>示例材料</h3><div class="sample-list">'+samples[task].map((s,i)=>'<div class="sample-item"><button data-sample="'+i+'"><img src="'+s.files[0]+'" alt=""><span>'+s.name+'</span></button><span class="downloads">'+s.files.map((url,j)=>'<a href="'+url+'" download>下载'+(s.files.length>1?['前期','后期'][j]:'样例')+'</a>').join('')+'</span></div>').join('')+'</div><div class="upload-section-head"><h3>上传你的影像</h3><button type="button" id="open-map-picker" class="secondary map-pick-btn">从卫星地图截取</button></div><p class="meta">支持本地上传（JPG / PNG / WebP，≤ 20 MB）或直接从在线卫星地图截取区域，本机 CPU 推理。</p><div class="uploads"></div><button class="primary run" id="run-analysis" disabled>开始分析</button><p id="run-status" role="status" aria-live="polite"></p><p class="meta">PaddleRS 模型均已内置本地权重，无需等待在线下载；切换通用 HF 对比模型首次使用将拉取缓存。</p></section><section class="lab-output" hidden><div class="result-title"><h3>分析结果</h3><span>后端 CPU 推理</span></div><div id="analysis-result"></div><div id="exports" hidden><button id="export-png" class="secondary">下载结果图 PNG</button><button id="export-json" class="secondary">下载结果 JSON</button></div></section></div><p class="asset-source">内置基准数据集 · LEVIR-CD+ / AirChange（变化检测）· iSAID / RSSEG / LoveDA（地物分类）· RSOD（目标检测）· UC Merced 21类（场景识别）· 参考 PaddleCV-SIG GeoView 架构。<a target="_blank" rel="noopener" href="https://github.com/PaddleCV-SIG/GeoView">查看 GeoView 项目 ↗</a></p>';
   const select = el('model-select');
   for (const option of select.options) {
     const info = modelCatalog.find(item => item.id === option.value);
@@ -596,8 +623,8 @@ function render(opts = {}){
     controls.innerHTML = `<label for="analysis-mode">分析方式</label>
       <select id="analysis-mode"><option value="preview">快速预览 · 长边最多 768 像素</option><option value="detail">精细分析 · 保留原分辨率（长边 ≤ 2048）</option></select>
       <label for="gsd-input" style="margin-top:12px">地面分辨率标定（米/像素，选填）</label>
-      <input id="gsd-input" type="number" min="0.01" max="1000" step="0.01" placeholder="地图截取/LEVIR 自动带入，本地影像可手动输入（如 0.5）">
-      <p class="meta">BIT 与 ChangeFormer V6 使用 256 像素重叠切片；卫星截图或填写地面分辨率后，自动输出 WGS-84 经纬度与物理面积（㎡/亩）。</p>
+      <input id="gsd-input" type="number" min="0.01" max="1000" step="0.01" placeholder="自动带入或手动填写，如 0.5">
+      <p class="meta">分辨率用于估算面积。带地理边界的地图截图还可输出 WGS-84 坐标。</p>
       <div id="cva-options" hidden><label for="cva-threshold">像素差阈值</label><select id="cva-threshold"><option value="cva-otsu">自动（Otsu）</option><option value="cva-fixed">固定（35）</option></select></div>
       <details><summary>模型接入状态</summary><div id="cd-model-status"></div></details>`;
     root.querySelector('.model-note').after(controls);
@@ -640,7 +667,7 @@ function render(opts = {}){
   if(task===0){
     el('analysis-mode').onchange=()=>clearOutput();
     el('cva-threshold').onchange=()=>clearOutput();
-    el('gsd-input').oninput=()=>{ if(!output) clearOutput(); };
+    el('gsd-input').oninput=()=>{ if(output) { clearOutput(); status('标定已修改，请重新分析。'); } };
   }
   el('run-analysis').onclick=run;
   el('export-png').onclick=()=>output.canvas.toBlob(blob=>download(blob,'analysis.png'));
@@ -762,6 +789,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
   }
 
   function focusRegion(regionId) {
+    showChangeView(true);
     focusedId = regionId;
     const r = regions.find(x => x.id === regionId);
     if (r) {
@@ -979,6 +1007,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
 
       const box = document.createElement('div');
       box.className = 'cd-sync-canvas-box';
+      box.style.aspectRatio = origW + ' / ' + origH;
 
       const baseC = document.createElement('canvas');
       baseC.width = preCanvas.width;
@@ -1060,6 +1089,7 @@ async function renderChangeDetectionSuite(area, result, images, files) {
     clearInterval(blinkTimer);
     if (blinkPlaying) {
       blinkTimer = setInterval(() => {
+        if (!blinkView.isConnected) return clearInterval(blinkTimer);
         blinkIsPost = !blinkIsPost;
         updateFrame();
       }, blinkSpeed);
@@ -1674,7 +1704,8 @@ async function renderChangeDetectionSuite(area, result, images, files) {
     return inspector;
   }
 
-  suite.append(topBar, subBar, stageCard, renderInspector());
+  suite.append(topBar, subBar, stageCard);
+  el('cd-review').replaceChildren(renderInspector());
   area.append(suite);
   renderActiveStage();
 }
@@ -1725,9 +1756,14 @@ async function run(){
   loading=true;clearOutput();updateControls();root.querySelectorAll('select,input,button[data-task],button[data-sample],#back-home').forEach(x=>x.disabled=true);
   const panel = root.querySelector('.lab-output');
   const area = el('analysis-result');
-  panel.hidden = false;
-  const pendingStage = showAnalysisPending(area);
-  panel.scrollIntoView({block:'start'});
+  panel.hidden = task < 2;
+  const pendingStage = task === 1 ? el('run-status') : showAnalysisPending(task === 0 ? el('cd-pending') : area);
+  if (task === 1) {
+    root.querySelectorAll('.lc-tools button').forEach(button => button.disabled = true);
+  } else if (task === 0) {
+    el('cd-pending').hidden = false;
+    root.querySelectorAll('.upload-action-btn,#open-map-picker').forEach(button => button.disabled = true);
+  } else panel.scrollIntoView({block:'start'});
   const selected=el('model-select').value,model=task===0&&selected==='cva-otsu'?el('cva-threshold').value:selected,start=performance.now();status('正在分析…');
   try{
     await new Promise(resolve=>setTimeout(resolve,40));
@@ -1747,9 +1783,20 @@ async function run(){
     }
     output=result;
     area.replaceChildren();
+    if (task === 1) {
+      await showLandcover(result, area);
+      panel.hidden = false;
+      el('exports').hidden = false;
+      status('分析完成 · '+elapsed.toFixed(1)+' 秒');
+      return;
+    }
 
     if (task === 0) {
       await renderChangeDetectionSuite(area, result, images, files);
+      showChangeView(true);
+      el('cd-switch').hidden = false;
+      el('cd-review').hidden = false;
+      el('cd-stats').hidden = false;
     } else {
       const toolbar = document.createElement('div');
       toolbar.className = 'image-toolbar';
@@ -1760,57 +1807,7 @@ async function run(){
       viewer.className = 'result-viewer';
       result.canvas.setAttribute('aria-label', '分析结果影像');
       viewer.append(result.canvas);
-      if (task === 1) {
-        const original = canvasFor(images[0]);
-        original.hidden = true;
-        original.setAttribute('aria-label', '原始影像对比');
-        viewer.append(original);
-        const compare = document.createElement('button');
-        compare.className = 'secondary compare-original';
-        compare.textContent = '对比 · 悬停查看原图';
-        compare.setAttribute('aria-label', '对比原图，悬停或按住查看');
-        const showOriginal = visible => {
-          original.hidden = !visible;
-          result.canvas.hidden = visible;
-          compare.setAttribute('aria-pressed', String(visible));
-          compare.textContent = visible ? '正在显示原图' : '对比 · 悬停查看原图';
-        };
-        showOriginal(false);
-        compare.onpointerenter = event => { if (event.pointerType === 'mouse') showOriginal(true); };
-        compare.onpointerleave = () => showOriginal(false);
-        compare.onpointerdown = () => showOriginal(true);
-        compare.onpointerup = event => { if (event.pointerType !== 'mouse') showOriginal(false); };
-        compare.onpointercancel = () => showOriginal(false);
-        compare.onfocus = () => showOriginal(true);
-        compare.onblur = () => showOriginal(false);
-        compare.onkeydown = event => {
-          if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); showOriginal(true); }
-        };
-        compare.onkeyup = event => {
-          if (event.key === ' ' || event.key === 'Enter') showOriginal(false);
-        };
-        toolbar.append(compare);
-      }
       area.append(toolbar);
-
-      // Task 1: Color Legend Strip
-      if (task === 1 && Array.isArray(result.data.classes) && result.data.classes.length) {
-        const legend = document.createElement('div');
-        legend.className = 'seg-legend-bar';
-        result.data.classes.filter(c => c.fraction > 0.001 || c.pixels > 0).slice(0, 12).forEach(c => {
-          const pill = document.createElement('span');
-          pill.className = 'seg-legend-pill';
-          const sw = document.createElement('span');
-          sw.className = 'seg-swatch';
-          sw.style.backgroundColor = `rgb(${(c.color || [128,128,128]).join(',')})`;
-          const lbl = document.createElement('span');
-          const pct = typeof c.fraction === 'number' ? ` ${(c.fraction * 100).toFixed(1)}%` : '';
-          lbl.textContent = `${c.label_zh || c.label}${pct}`;
-          pill.append(sw, lbl);
-          legend.append(pill);
-        });
-        area.append(legend);
-      }
 
       // Task 2: Detection Category Counts Strip
       if (task === 2 && result.data.counts && Object.keys(result.data.counts).length) {
@@ -1873,214 +1870,28 @@ async function run(){
       body.append(tr);
     });
     table.append(body);
-    area.append(table);
-    const note=document.createElement('p');note.className='model-note';note.textContent=result.data.caveat;area.append(note);
+    const stats = task === 0 ? el('cd-stats') : area;
+    stats.append(table);
+    const note=document.createElement('p');note.className='model-note';note.textContent=result.data.caveat;stats.append(note);
     el('exports').hidden=false;status('分析完成 · '+elapsed.toFixed(1)+' 秒');
-  }catch(e){console.error(e);output=null;area.textContent='分析未完成：'+e.message;status('请检查输入或模型状态后重试。',true)}
-  finally{loading=false;root.querySelectorAll('select,input,button[data-task],button[data-sample],#back-home').forEach(x=>x.disabled=false);updateControls()}
+  } catch (e) {
+    console.error(e);
+    output = null;
+    if (task < 2) {
+      clearOutput();
+      status('分析未完成：'+e.message,true);
+    } else {
+      area.textContent='分析未完成：'+e.message;
+      status('请检查输入或模型状态后重试。',true);
+    }
+  } finally {
+    loading=false;
+    if (task === 0) el('cd-pending').hidden = true;
+    root.querySelectorAll('select,input,button[data-task],button[data-sample],#back-home,.lc-tools button,.upload-action-btn,#open-map-picker').forEach(x=>x.disabled=false);
+    updateControls();
+  }
 }
-const caseStudies = [
-  {
-    title:'典型城区 · 新增建筑变化精查', first:'assets/samples/levir_00_pre.jpg',
-    model:'changeformer',
-    area:'城郊新建住宅区（LEVIR-CD+ 高分样本）', sensor:'高分辨率航空影像（0.5 m/px）',
-    focus:'建筑新增图斑与边界提取', hint:'左右滑动对比空地开发前后新增成片住宅的边界轮廓。',
-    brief:'使用 ChangeFormer V6 深度学习变化检测模型，自动滤除光照与植被季节波动，精准定位新建建筑图斑并进入逐项人工核查台。',
-    findings:['对比空地、林缘与新建屋顶轮廓，确认新增建筑图斑范围。','进入工作台后自动调用 ChangeFormer V6（LEVIR-CD 抽样真值 IoU ~84%）。','核查台支持三联十字联动定位、确认/误报标记与 CSV/JSON 清单导出。'],
-    credit:'LEVIR-CD+ Benchmark', source:'https://github.com/wgcban/ChangeFormer', sourceLabel:'查看 ChangeFormer 基准与说明',
-    center:null
-  },
-  {
-    title:'上海南汇 · 海岸开发观察', first:'assets/shanghai-2016.jpg',
-    model:'cva-otsu',
-    area:'上海南汇 · 滴水湖东侧海岸', sensor:'Landsat 8 OLI',
-    focus:'海岸边界与建设纹理', hint:'沿滴水湖东侧海岸线，对比陆域边界与建设纹理。',
-    brief:'观察上海浦东临港滴水湖以东至南汇嘴沿岸的围垦与开发建设。两期影像均采集于夏季，适合采用 CVA 光谱变化基线快速筛查大尺度地表演化。',
-    findings:['沿海塘对照浅色裸地与海水的交界，辨识岸线推移范围。','沿临港片区路网查看成片建设用地的纹理变化。','核查变化原因时，结合潮位、地籍和项目审批资料。'],
-    credit:'Joshua Stevens / NASA Earth Observatory, USGS', source:'https://science.nasa.gov/earth/earth-observatory/the-expansion-of-shanghai-145968/',
-    center:{lat:30.8975,lng:121.9330,zoom:15}
-  },
-  {
-    title:'鄱阳湖 · 出湖水道形态变化', first:'assets/samples/poyang_tm5_1995341.jpg',
-    model:'cva-otsu',
-    area:'江西 · 鄱阳湖北部出湖水道', sensor:'Landsat 5 TM / Landsat 8 OLI',
-    focus:'水道宽度与洲滩边缘', hint:'沿出湖水道对照两岸，观察洲滩轮廓和水道宽度的变化。',
-    brief:'两幅冬季假彩色影像记录了鄱阳湖北部连接长江的水道。适合使用 CVA 光谱差异筛查跨传感器水面边界与相邻洲滩演变。',
-    findings:['对照同一河湾两侧的水陆边界，辨识水道宽度差异。','沿洲滩边缘寻找持续可见的地标，检查两期位置是否对齐。','结合水位、传感器差异和现场资料，复核变化原因。'],
-    credit:'Jesse Allen / NASA Earth Observatory, USGS', source:'https://science.nasa.gov/earth/earth-observatory/sand-mining-at-poyang-lake-87663/',
-    center:{lat:29.67,lng:116.21,zoom:12}
-  }
-];
-
-function openCaseShowcase(index = 0) {
-  const study = caseStudies[index];
-  const sample = samples[0].find(item => item.files[0] === study.first);
-  const [before, after] = sample.dates || ['前期 T1', '后期 T2'];
-  if (loading || !caseView) return;
-  destroyMapStudio();
-  document.querySelector('#modal').close();
-  document.querySelector('main').hidden = true;
-  root.hidden = true;
-  caseView.hidden = false;
-  setActiveNav('#navcase');
-
-  caseView.innerHTML = `
-    <div class="adv-topbar">
-      <button type="button" id="case-drawer-toggle" class="adv-drawer-toggle" aria-expanded="false" aria-controls="case-sidebar">
-        <span aria-hidden="true">☰</span>
-        <span>案例切换：<strong id="case-current-label">${study.title}</strong></span>
-        <small aria-hidden="true">▾</small>
-      </button>
-      <div class="crumb"><a href="/">工作空间</a>　›　案例演示　›　<span id="case-crumb-app">${study.title}</span></div>
-      <button id="case-back-home" class="secondary" style="margin-left:auto">返回总览</button>
-    </div>
-    <div id="case-backdrop" class="adv-backdrop" hidden></div>
-    <div class="adv-shell">
-      <aside id="case-sidebar" class="adv-sidebar" aria-label="案例导航" hidden>
-        <div class="adv-sidebar-head">
-          <div class="adv-sidebar-title">案例目录</div>
-          <button type="button" id="case-drawer-close" class="adv-drawer-close" aria-label="收起导航栏">×</button>
-        </div>
-        <nav class="adv-nav">
-          ${caseStudies.map((entry,i) => `<button type="button" class="adv-nav-btn${i === index ? ' active' : ''}" data-case="${i}" aria-current="${i === index ? 'page' : 'false'}">
-            <strong>${entry.title}</strong>
-            <small>${entry.area}</small>
-          </button>`).join('')}
-        </nav>
-        <p class="adv-sidebar-note">选择案例后进入双时相目视对比，可一键启动 AI 分析。</p>
-      </aside>
-      <div class="adv-main">
-      <div class="case-study-grid" style="margin-top:20px">
-      <div class="case-study-stage">
-        <div class="case-stage-bar">
-          <div class="case-stage-title">
-            <span>双时相卷帘目视对比</span>
-            <small>${study.sensor} · ${before} → ${after}</small>
-          </div>
-          <div class="case-split-pills">
-            <button type="button" class="cd-btn-pill" data-split="25">25%</button>
-            <button type="button" class="cd-btn-pill active" data-split="50">50%</button>
-            <button type="button" class="cd-btn-pill" data-split="75">75%</button>
-            <span id="case-split-readout" class="case-split-val">50%</span>
-          </div>
-        </div>
-        <div class="compare case-compare" id="case-compare-box">
-          <img src="${sample.files[1]}" alt="${study.area}后期影像">
-          <img id="case-before" src="${sample.files[0]}" alt="${study.area}前期影像" style="clip-path:inset(0 50% 0 0)">
-          <label class="left">前期 · ${before}</label>
-          <label class="right">后期 · ${after}</label>
-          <div class="divider" id="case-divider" style="left:50%"></div>
-          <input id="case-range" type="range" min="0" max="100" value="50" aria-label="前后影像对比分界位置">
-        </div>
-        <p class="case-stage-hint">拖动中线或使用键盘左右方向键，${study.hint}</p>
-      </div>
-
-      <aside class="case-study-brief">
-        <div class="ready-badge">● 典型监管观测案例</div>
-        <h3>${study.focus}</h3>
-        <p class="case-brief-text">
-          ${study.brief}
-        </p>
-
-        <div class="case-specs">
-          <div class="ready-spec-item">
-            <span class="ready-spec-k">观测区域</span>
-            <b class="ready-spec-v">${study.area}</b>
-          </div>
-          <div class="ready-spec-item">
-            <span class="ready-spec-k">时间跨度</span>
-            <b class="ready-spec-v">${before} → ${after}</b>
-          </div>
-          <div class="ready-spec-item">
-            <span class="ready-spec-k">卫星传感器</span>
-            <b class="ready-spec-v">${study.sensor}</b>
-          </div>
-          <div class="ready-spec-item">
-            <span class="ready-spec-k">核心监测关注点</span>
-            <b class="ready-spec-v">${study.focus}</b>
-          </div>
-        </div>
-
-        <ul class="case-findings">
-          ${study.findings.map(note => `<li>${note}</li>`).join('')}
-        </ul>
-
-        <div class="case-actions">
-          <button type="button" id="case-run-ai" class="primary">载入两期影像，筛查变化图斑 →</button>
-          ${study.center ? '<button type="button" id="case-open-map" class="secondary">在卫星地图查看案例区域</button>' : ''}
-        </div>
-
-        <p class="case-source-link">
-          影像来源：${study.credit} ·
-          <a class="ref" target="_blank" rel="noopener" href="${study.source}">${study.sourceLabel || '查看 NASA 原始影像与说明'} ↗</a>
-        </p>
-      </aside>
-      </div>
-      </div>
-    </div>
-  `;
-
-  caseView.querySelectorAll('[data-case]').forEach(button => {
-    button.onclick = () => {
-      openCaseShowcase(Number(button.dataset.case));
-      closeCaseDrawer();
-    };
-  });
-
-  // Drawer open/close logic (matching advanced.html pattern)
-  const caseSidebar = el('case-sidebar');
-  const caseBackdrop = el('case-backdrop');
-  const caseDrawerToggle = el('case-drawer-toggle');
-  function openCaseDrawer() {
-    caseSidebar.hidden = false;
-    caseBackdrop.hidden = false;
-    caseDrawerToggle.setAttribute('aria-expanded', 'true');
-  }
-  function closeCaseDrawer() {
-    caseSidebar.hidden = true;
-    caseBackdrop.hidden = true;
-    caseDrawerToggle.setAttribute('aria-expanded', 'false');
-  }
-  caseDrawerToggle.onclick = () => {
-    if (caseSidebar.hidden) openCaseDrawer(); else closeCaseDrawer();
-  };
-  el('case-drawer-close').onclick = closeCaseDrawer;
-  caseBackdrop.onclick = closeCaseDrawer;
-  const beforeEl = el('case-before');
-  const dividerEl = el('case-divider');
-  const rangeEl = el('case-range');
-  const readoutEl = el('case-split-readout');
-  const splitBtns = caseView.querySelectorAll('[data-split]');
-
-  const applySplit = (val) => {
-    const pct = Math.max(0, Math.min(100, Number(val)));
-    beforeEl.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
-    dividerEl.style.left = `${pct}%`;
-    rangeEl.value = String(pct);
-    readoutEl.textContent = `${pct}%`;
-    splitBtns.forEach(b => b.classList.toggle('active', Number(b.dataset.split) === pct));
-  };
-
-  rangeEl.oninput = (e) => applySplit(e.target.value);
-  splitBtns.forEach(b => { b.onclick = () => applySplit(b.dataset.split); });
-  el('case-back-home').onclick = () => showHome(true);
-
-  el('case-run-ai').onclick = async () => {
-    await window.openLab(0, study.first, study.model || null);
-  };
-
-  if (el('case-open-map') && study.center) {
-    el('case-open-map').onclick = () => {
-      mapSavedCenter = study.center;
-      mapDefaultTarget = 'task-1';
-      window.openLab(4);
-    };
-  }
-
-  window.scrollTo(0, 0);
-}
-
-window.openLab=async (index, sampleFile=null, preferredModel=null)=>{if(loading)return;try{const response=await fetch('/api/models');if(!response.ok)throw Error('后端未连接，请通过本机服务地址打开页面。');const catalog=await response.json();modelCatalog=catalog.models;models=[0,1,2,3].map(task=>catalog.models.filter(m=>m.task===task && m.id!=='cva-fixed').map(m=>[m.id,m.name]));}catch(e){document.querySelector('#modal').showModal();document.querySelector('#detail').textContent='CPU 推理服务尚未连接。请启动项目中的 start.sh，再打开 http://127.0.0.1:8754。';return}task=index;document.querySelector('#modal').close();document.querySelector('main').hidden=true;if(caseView)caseView.hidden=true;root.hidden=false;render();window.scrollTo(0,0);
+window.openLab=async (index, sampleFile=null, preferredModel=null)=>{if(loading)return;try{const response=await fetch('/api/models');if(!response.ok)throw Error('后端未连接，请通过本机服务地址打开页面。');const catalog=await response.json();modelCatalog=catalog.models;models=[0,1,2,3].map(task=>catalog.models.filter(m=>m.task===task && m.id!=='cva-fixed').map(m=>[m.id,m.name]));}catch(e){document.querySelector('#modal').showModal();document.querySelector('#detail').textContent='CPU 推理服务尚未连接。请启动项目中的 start.sh，再打开 http://127.0.0.1:8754。';return}task=index;document.querySelector('#modal').close();document.querySelector('main').hidden=true;root.hidden=false;render();window.scrollTo(0,0);
   if(sampleFile){
     if(preferredModel){
       const opt = [...el('model-select').options].find(o=>o.value===preferredModel && !o.disabled);
@@ -2092,9 +1903,7 @@ window.openLab=async (index, sampleFile=null, preferredModel=null)=>{if(loading)
 };
 document.querySelector('#cards').onclick=e=>{const card=e.target.closest('[data-card]');if(card)window.openLab(Number(card.dataset.card))};
 document.querySelector('#demo').onclick=()=>window.openLab(0);
-document.querySelector('#navcase').onclick=()=>openCaseShowcase();
 document.querySelector('#navmap')?.addEventListener('click',()=>window.openLab(4));
-document.querySelector('#overview-case').onclick=()=>openCaseShowcase(caseStudies.findIndex(study=>study.first==='assets/shanghai-2016.jpg'));
 
 function navigateLanding(hash) {
   if (loading) return;
@@ -2110,7 +1919,8 @@ document.querySelectorAll('header a[href^="#"], #overview a[href="#caps"]').forE
 function routeFromHash() {
   if (loading) return;
   if (location.hash === '#map') window.openLab(4);
-  else if (location.hash === '#cases') openCaseShowcase();
+  else if (location.hash === '#change') window.openLab(0);
+  else if (location.hash === '#landcover') window.openLab(1);
   else showLanding(location.hash === '#caps' ? '#caps' : '#top');
 }
 window.addEventListener('hashchange', routeFromHash);
