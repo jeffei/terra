@@ -1,5 +1,5 @@
 import {changeLayout, resetChangeView, showChangeView} from './change-layout.js';
-import {landcoverLayout, setupSamplePages, previewLandcover, showLandcover} from './landcover.js?v=2';
+import {landcoverLayout, setupSamplePages, previewLandcover, showLandcover} from './landcover.js?v=3';
 import {backendRun,canvasFor} from './engine.js?v=12';
 import {originalRegions, colorMask, csvCell, formatPhysicalArea, buildGeoJsonFeatureCollection} from './change-utils.mjs?v=2';
 import {renderMapStudio, destroyMapStudio} from './map-view.js?v=13';
@@ -46,7 +46,9 @@ const samples=[
   {name:'RSSEG · Landsat 8 云雪水体场景 ① (DeepLabV3+ 推荐)',model:'paddlers:deeplabv3p-rsseg',files:['assets/samples/geoview/rsseg_1_LC81180602014116LGN00_29_photo.png']},
   {name:'RSSEG · Landsat 8 云雪水体场景 ② (DeepLabV3+ 推荐)',model:'paddlers:deeplabv3p-rsseg',files:['assets/samples/geoview/rsseg_2_LC80470252014226LGN00_11_photo.png']},
   {name:'ISPRS Potsdam · 建筑与庭院 (MM-DINO 推荐)',model:'mm-dino-potsdam',gsdMeters:0.05,files:['assets/samples/potsdam/4_10_3_4.png']},
-  {name:'ISPRS Potsdam · 行道树与车辆 (MM-DINO 推荐)',model:'mm-dino-potsdam',gsdMeters:0.05,files:['assets/samples/potsdam/5_11_4_4.png']}
+  {name:'ISPRS Potsdam · 行道树与车辆 (MM-DINO 推荐)',model:'mm-dino-potsdam',gsdMeters:0.05,files:['assets/samples/potsdam/5_11_4_4.png']},
+  {name:'WHU-OPT-SAR · 城区与跨河桥梁',model:'mm-dino-whu',files:['assets/samples/whu/opt-NH49E005024_04_10.png','assets/samples/whu/sar-NH49E005024_04_10.png']},
+  {name:'WHU-OPT-SAR · 田块与道路',model:'mm-dino-whu',files:['assets/samples/whu/opt-NH50E007004_06_07.png','assets/samples/whu/sar-NH50E007004_06_07.png']}
 ],
 [
   {name:'RSOD · 工业储油罐区 (PP-YOLO 推荐)',files:['assets/samples/geoview/storagetanks_storagetanks08.png']},
@@ -293,10 +295,17 @@ window.openPreviewLightbox = (img, label, filename) => {
   openImageLightbox([{ img, label, filename }], 0);
 };
 
+function usesWhu() {
+  return task === 1 && el('model-select')?.value === 'mm-dino-whu';
+}
+
 function updateUploadBoxes() {
   const container = root.querySelector('.uploads');
   if (!container) return;
-  const count = (task === 0 ? 2 : 1);
+  const whu = usesWhu();
+  const count = task === 0 || whu ? 2 : 1;
+  root.querySelector('.lc-sar')?.remove();
+  if (task === 1) el('open-map-picker').hidden = whu;
   const labels = task === 0 ? ['前期影像 (T1)', '后期影像 (T2)'] : ['待分析影像'];
 
   container.replaceChildren();
@@ -333,9 +342,10 @@ function updateUploadBoxes() {
         images[i] = im;
         files[i] = file.name;
         clearOutput();
-        const mismatch = task === 0 && images[0] && images[1] &&
+        const mismatch = (task === 0 || whu) && images[0] && images[1] &&
           (images[0].naturalWidth !== images[1].naturalWidth || images[0].naturalHeight !== images[1].naturalHeight);
-        status(mismatch ? '两期影像尺寸不一致，请配准后重新上传。' : '影像已就绪。', Boolean(mismatch));
+        const ready = whu && (!images[0] || !images[1]) ? '请补充' + (images[0] ? ' SAR ' : '光学') + '影像。' : '影像已就绪。';
+        status(mismatch ? '影像尺寸不一致，请配准后重新上传。' : ready, Boolean(mismatch));
         updateControls();
       } catch (e) {
         status(e.message, true);
@@ -345,11 +355,35 @@ function updateUploadBoxes() {
     };
 
     if (task === 1) {
+      if (i === 1) {
+        const row = document.createElement('div');
+        row.className = 'lc-tools lc-sar';
+        fileInput.hidden = true;
+        const upload = document.createElement('button');
+        upload.className = 'secondary';
+        upload.textContent = hasImage ? '更换 SAR' : '上传 SAR';
+        upload.onclick = () => fileInput.click();
+        const label = document.createElement('span');
+        label.textContent = hasImage ? images[i].naturalWidth + ' × ' + images[i].naturalHeight + ' px' : '8 位灰度雷达影像';
+        if (hasImage) label.title = files[i];
+        row.append(fileInput, upload, label);
+        if (hasImage) {
+          const preview = document.createElement('button');
+          preview.textContent = '查看 SAR';
+          preview.onclick = () => openImageLightbox([{img:images[i], label:'SAR', filename:files[i]}]);
+          row.append(preview);
+        }
+        container.parentElement.after(row);
+        return;
+      }
       previewLandcover(images[i], files[i], fileInput, () => {
         if (loading) return;
         images = []; files = []; clearOutput(); updateControls(); status('');
       }, img => openImageLightbox([{img, label:img === images[i] ? '原图' : '分割结果', filename:files[i]}]));
-      return;
+      if (!whu) return;
+      container.querySelector('button').textContent = hasImage ? '更换光学图' : '上传光学图';
+      if (hasImage) container.querySelector('button:last-child').textContent = '清空影像';
+      continue;
     }
     if (hasImage) {
       const head = document.createElement('div');
@@ -497,7 +531,8 @@ function clearOutput() {
 function imageFrom(url){return new Promise((resolve,reject)=>{let im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('无法读取图片，请选择有效的 JPG、PNG 或 WebP。'));im.src=url})}
 function status(text,error=false){el('run-status').textContent=text;el('run-status').classList.toggle('error',error)}
 function updateControls(){
-  const isReady = images.filter(Boolean).length === (task === 0 ? 2 : 1) && (task !== 0 || (images[0].naturalWidth === images[1].naturalWidth && images[0].naturalHeight === images[1].naturalHeight));
+  const paired = task === 0 || usesWhu();
+  const isReady = images.filter(Boolean).length === (paired ? 2 : 1) && (!paired || (images[0].naturalWidth === images[1].naturalWidth && images[0].naturalHeight === images[1].naturalHeight));
   const btn = el('run-analysis');
   if (btn) {
     btn.disabled = loading || !isReady;
@@ -519,7 +554,8 @@ async function loadSample(index){
     if (s.model && [...el('model-select').options].some(o=>o.value===s.model && !o.disabled)) {
       el('model-select').value=s.model; el('model-select').onchange();
     }
-    images=loaded;files=s.files.map(url=>url.split('/').pop());syncGsdInputFromImages();clearOutput();
+    if (s.model === 'mm-dino-whu' && !usesWhu()) loaded.splice(1);
+    images=loaded;files=loaded.map((_, i)=>s.files[i].split('/').pop());syncGsdInputFromImages();clearOutput();
     if (s.model && el('model-select').value !== s.model) {
       const recommended = modelCatalog.find(item => item.id === s.model);
       status('推荐模型 '+(recommended?.name || s.model)+' 暂不可用，请确认当前模型后再分析。', true);
@@ -663,7 +699,17 @@ function render(opts = {}){
     task = 4;
     render();
   };
-  el('model-select').onchange=()=>{clearOutput();updateModelNote();status('模型已切换，请重新分析。')};
+  el('model-select').onchange=()=>{
+    if (task === 1 && !usesWhu()) {
+      inputRevisions[1] = (inputRevisions[1] || 0) + 1;
+      images.splice(1);
+      files.splice(1);
+    }
+    clearOutput();
+    updateModelNote();
+    updateControls();
+    status('模型已切换，请重新分析。');
+  };
   if(task===0){
     el('analysis-mode').onchange=()=>clearOutput();
     el('cva-threshold').onchange=()=>clearOutput();
@@ -1729,8 +1775,9 @@ async function digestHex(bytes) {
 function showAnalysisPending(area) {
   const rows = [['模型', el('model-select').selectedOptions[0].textContent]];
   images.forEach((image, i) => {
-    const label = task === 0 ? ['前期 T1', '后期 T2'][i] : '输入影像';
-    rows.push([label, files[i]+' · '+image.naturalWidth+' × '+image.naturalHeight+' px']);
+    const label = task === 0 ? ['前期 T1', '后期 T2'][i] : usesWhu() ? ['光学影像', 'SAR 影像'][i] : '输入影像';
+    const size = [image.naturalWidth, '×', image.naturalHeight, 'px'].join('\u00a0');
+    rows.push([label, files[i]+' · '+size]);
   });
   let hint = [
     '判读变化图斑前，请对照两期影像中的道路或建筑，确认同一地物的位置吻合。',
@@ -1757,11 +1804,12 @@ async function run(){
   const panel = root.querySelector('.lab-output');
   const area = el('analysis-result');
   panel.hidden = task < 2;
-  const pendingStage = task === 1 ? el('run-status') : showAnalysisPending(task === 0 ? el('cd-pending') : area);
+  const pendingArea = task === 0 ? el('cd-pending') : task === 1 ? el('lc-pending') : area;
+  const pendingStage = showAnalysisPending(pendingArea);
+  if (task < 2) pendingArea.hidden = false;
   if (task === 1) {
     root.querySelectorAll('.lc-tools button').forEach(button => button.disabled = true);
   } else if (task === 0) {
-    el('cd-pending').hidden = false;
     root.querySelectorAll('.upload-action-btn,#open-map-picker').forEach(button => button.disabled = true);
   } else panel.scrollIntoView({block:'start'});
   const selected=el('model-select').value,model=task===0&&selected==='cva-otsu'?el('cva-threshold').value:selected,start=performance.now();status('正在分析…');
@@ -1886,7 +1934,7 @@ async function run(){
     }
   } finally {
     loading=false;
-    if (task === 0) el('cd-pending').hidden = true;
+    if (task < 2) pendingArea.hidden = true;
     root.querySelectorAll('select,input,button[data-task],button[data-sample],#back-home,.lc-tools button,.upload-action-btn,#open-map-picker').forEach(x=>x.disabled=false);
     updateControls();
   }

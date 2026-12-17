@@ -14,7 +14,7 @@ Terra Scope 是面向遥感影像解译与变化核查的本地 CPU 工作台。
 | 工作台能力 | 已接入的模型与用途 | 官方项目与权重来源 |
 | --- | --- | --- |
 | 变化监测 | ChangeFormer V6（PyTorch、PaddleRS）和 BIT（PaddleRS）用于建筑变化检测。ChangeDINO（SYSU-CD）和 MambaSCD-Tiny（SECOND）输出地物变化掩膜。另有 CVA + Otsu 和 CVA 固定阈值两种无权重基线。 | [ChangeFormer]、[BIT]、[ChangeMamba]、[PaddleRS] |
-| 地物分类 | SegFormer-B2（LoveDA）、SegFormer-B0（Kathmandu、ADE20K）做逐像素分类。MM-DINO 识别 Potsdam 六类城市地物。SegEarth-OV3 使用 SAM 3。PaddleRS 提供 FactSeg（iSAID）和 DeepLabV3+（RSSEG）。 | [SegFormer]、[SegEarth-OV3]、[SAM 3]、[FactSeg]、[DeepLab]、[PaddleRS] |
+| 地物分类 | SegFormer-B2（LoveDA）、SegFormer-B0（Kathmandu、ADE20K）做逐像素分类。MM-DINO 支持 Potsdam 六类城市地物和 WHU-OPT-SAR 七类土地利用。SegEarth-OV3 使用 SAM 3。PaddleRS 提供 FactSeg（iSAID）和 DeepLabV3+（RSSEG）。 | [SegFormer]、[SegEarth-OV3]、[SAM 3]、[FactSeg]、[DeepLab]、[PaddleRS] |
 | 目标检测 | PP-YOLO（RSOD）检测遥感目标。DETR 的 ResNet-50 和 ResNet-101 两种 COCO 权重用于通用目标检测对照。 | [PP-YOLO]、[PaddleRS]、[DETR] |
 | 场景识别 | ResNet50-vd（UC Merced）识别 21 类遥感场景。CLIP ViT-B/32 和 ViT-B/16 按候选文本进行零样本分类。 | [ResNet50-vd 的 PaddleRS 实现][PaddleRS]、[CLIP] |
 | 地物解译精修 | 初判可选 SegFormer-B2（LoveDA）、SegFormer-B0（Kathmandu）、MM-DINO 或 SegEarth-OV3。点选目标修边使用 SAM 2.1 Hiera Tiny。 | [SegFormer]、[SegEarth-OV3]、[SAM 3]、[SAM 2] |
@@ -79,13 +79,15 @@ python3 -m venv .venv
 在 Terra 目录运行 `.venv/bin/python prepare_dinov3.py`，安装固定版本的 [ChangeDINO](https://github.com/chingheng0808/ChangeDINO) 和 [MM-DINO](https://github.com/KimotaQY/MM-DINO) 源码，适配 Python 3.9 与 torchvision CPU 变形卷积。源码和权重均存放在 Git 忽略的 `weights/dinov3/`。准备脚本只获取代码。请遵守各项目及 DINOv3 的许可条款。
 
 - [ChangeDINO SYSU-CD 完整权重](https://drive.google.com/file/d/12rD8gHNvkIfE8Wr6LdYoaWDNGT7zfSG7/view) 保存为 `weights/dinov3/sysu.pth`。本次下载的 SHA-256 为 `9e79dfbef554eb4fae9e4c64e5eafae54583406e673da869ecb64dd354d93bd4`。在「变化监测」载入 SECOND 00004 样例后切换到 ChangeDINO，再开始分析。该模型按 256 × 256 分块，输出二值变化掩膜。跨数据集样例只用于验证流程。
-- [MM-DINO Potsdam 权重](https://pan.baidu.com/s/16OsA4nQ-ndVoD3e7gt5wHw?pwd=2x9e) 选择单模态 ViT-L/16 完整任务文件（普通版或 LoRA 版），保存为 `weights/dinov3/potsdam.pth`。刷新页面可在「地物分类」和「地物解译精修」选择。模型按 512 × 512 分块，区分不透水面、建筑、低矮植被、树木、车辆和其他杂物，没有水体类。
+- [MM-DINO Potsdam 权重](https://pan.baidu.com/s/16OsA4nQ-ndVoD3e7gt5wHw?pwd=2x9e) 选择单模态 ViT-L/16 LoRA 权重 `MMDINO_vitl16_lora_Potsdam_uni_e45_mIoU86.67.pth`，保留原文件名，放入 `weights/dinov3/`。刷新页面可在「地物分类」和「地物解译精修」选择。模型按 512 × 512 分块，区分不透水面、建筑、低矮植被、树木、车辆和其他杂物，没有水体类。
 
-本机已验证的文件为 `MMDINO_vitl16_lora_Potsdam_uni_e45_mIoU86.67.pth`，归档为 `weights/dinov3/potsdam.pth`，SHA-256 为 `922c49c980ea3477e65567b72ddcd4ddbe772b285a4583d44d7c5ad2996e9d83`。文件名中的 mIoU 86.67% 来自发布方，本机仅验证了以下两幅样例。
+本机已验证的 Potsdam 权重文件 SHA-256 为 `922c49c980ea3477e65567b72ddcd4ddbe772b285a4583d44d7c5ad2996e9d83`。文件名中的 mIoU 86.67% 来自发布方，本机仅验证了以下两幅样例。
 
 「地物分类」示例翻页后，选择「ISPRS Potsdam · 建筑与庭院」或「ISPRS Potsdam · 行道树与车辆」会自动选中 MM-DINO。「地物解译精修」也可以载入这两幅影像做初判。两幅影像均为 [ISPRS Potsdam 官方基准](https://www.isprs.org/resources/datasets/benchmarks/UrbanSemLab/2d-sem-label-potsdam.aspx) 的 512 × 512 RGB 切片，所在图幅属于 MM-DINO 作者的测试划分。切片取自公开镜像，详情见[示例与标注来源](dist/assets/samples/SOURCES.md#mm-dino-potsdam)。
 
-「语义变化联判」支持分别选择上述检测模型和分类模型。两期影像需预先配准。分块在边缘回移，不足一块时复制边缘补齐并裁回原尺寸。推理时按官方 network 或 model 字段严格加载全量参数，不会用随机权重替代缺失参数。
+[地物分类](http://127.0.0.1:8754/#landcover) 另提供 **MM-DINO · WHU-OPT-SAR**。将 `MMDINO_vitl16_lora_WHU_multi_e50_mIoU55.92.pth` 放在 `weights/dinov3/`。选择「城区与跨河桥梁」或「田块与道路」可自动载入[配对样例](dist/assets/samples/SOURCES.md#mm-dino-whu-opt-sar)。自行上传时，请分别提供同一区域、同尺寸、已配准的 RGB 光学图和 8 位灰度 SAR 图，建议使用 PNG。系统只检查尺寸，不执行配准。模型按 512 × 512 分块，输出农田、城市、村庄、水体、森林、道路、其他七类。精修和联判目前不提供该双模态模型。
+
+「语义变化联判」支持分别选择检测模型和分类模型。两期影像需预先配准。分块在边缘回移，不足一块时复制边缘补齐并裁回原尺寸。推理时按官方 network 或 model 字段严格加载全量参数，不会用随机权重替代缺失参数。
 
 ## SegEarth-OV3 本地分类
 

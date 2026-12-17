@@ -107,6 +107,9 @@ MODELS = [
     {"id": dino_rs.SEG, "task": 1, "backend": "torch",
      "name": "MM-DINO · Potsdam 城市地物",
      "desc": "单模态 RGB 六类分割，包含不透水面、建筑、低矮植被、树木、车辆和其他杂物，无水体类。"},
+    {"id": dino_rs.WHU, "task": 1, "backend": "torch", "semanticChange": False,
+     "name": "MM-DINO · WHU-OPT-SAR（光学 + SAR）",
+     "desc": "请上传已配准、同尺寸的 RGB 光学图和 8 位灰度 SAR 图。识别农田、城市、村庄、水体、森林、道路和其他。"},
     {"id": segearth.MODEL_ID, "task": 1, "backend": "onnx",
      "name": "SegEarth-OV3 · SAM 3 地物分类（CPU 适配）",
      "desc": "9 类地物，语义与实例掩膜融合。单块约需数分钟。"},
@@ -295,6 +298,8 @@ def infer(model_id: str, images: list[Image.Image], filenames: list[str], analys
     reason = change_status(model_id)
     if reason:
         raise HTTPException(422, reason)
+    if model_id == dino_rs.WHU and (len(images) != 2 or images[0].size != images[1].size):
+        raise HTTPException(422, "WHU 需要已配准、尺寸一致的光学影像和 SAR 影像。")
     if MODEL_BY_ID[model_id]["task"] == 0:
         if analysis_mode not in {"preview", "detail"}:
             raise HTTPException(422, "不支持的分析方式。")
@@ -421,12 +426,17 @@ def infer(model_id: str, images: list[Image.Image], filenames: list[str], analys
                 }
 
         # ── 语义分割 ──────────────────────────────────────────
-        elif model_id in (segearth.MODEL_ID, dino_rs.SEG):
+        elif model_id in (segearth.MODEL_ID, dino_rs.SEG, dino_rs.WHU):
             from models.inference import render_seg_overlay
             img = images[0].copy()
             img.thumbnail((768, 768), Image.Resampling.LANCZOS)
-            segmenter = dino_rs if model_id == dino_rs.SEG else segearth
-            labels, classes = segmenter.segment(img, lambda stage: state.update(stage=stage))
+            if model_id == dino_rs.WHU:
+                state["stage"] = "MM-DINO · WHU 光学与 SAR 联合分割中"
+                sar = images[1].convert("L").resize(img.size, Image.Resampling.LANCZOS)
+                labels, classes = dino_rs.predict(model_id, img, sar), dino_rs.WHU_CLASSES
+            else:
+                segmenter = dino_rs if model_id == dino_rs.SEG else segearth
+                labels, classes = segmenter.segment(img, lambda stage: state.update(stage=stage))
             counts = np.bincount(labels.ravel(), minlength=len(classes))
             info = [dict(id=c["id"], label=c["key"], label_zh=c["name"], color=c["color"],
                          pixels=int(n), fraction=int(n) / labels.size) for c, n in zip(classes, counts)]
@@ -613,7 +623,7 @@ def api_status():
 async def api_infer(model: str = Form(...), files: list[UploadFile] = File(...), analysis_mode: str = Form("preview")):
     if model not in MODEL_BY_ID:
         raise HTTPException(400, "不支持的模型，请从模型列表选择。")
-    expected = 2 if MODEL_BY_ID[model]["task"] == 0 else 1
+    expected = 2 if MODEL_BY_ID[model]["task"] == 0 or model == dino_rs.WHU else 1
     if len(files) != expected:
         raise HTTPException(422, f"此模型需要 {expected} 张影像。")
 

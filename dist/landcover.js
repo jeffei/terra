@@ -21,6 +21,7 @@ export function landcoverLayout(models, samples) {
         <div class="lc-tools"><div class="uploads"></div><button class="secondary" id="open-map-picker">卫星地图截取</button></div>
         <button class="primary run" id="run-analysis" disabled>开始分析</button>
         <p id="run-status" role="status" aria-live="polite"></p>
+        <div id="lc-pending" hidden></div>
       </div>
       <section class="lab-output" hidden><div id="analysis-result"></div>
         <div id="exports" hidden><button class="secondary" id="export-png">导出 PNG</button><button class="secondary" id="export-json">导出 JSON</button></div>

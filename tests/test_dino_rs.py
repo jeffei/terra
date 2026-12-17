@@ -59,3 +59,23 @@ class DinoTests(unittest.TestCase):
             result = server.infer(dino.SEG, [image], ['im.png'])
         self.assertEqual(result['data']['classes'][1]['pixels'], 247)
         self.assertEqual(result['data']['model'], dino.SEG)
+
+    def test_whu_requires_matching_optical_and_sar(self):
+        image = Image.new('RGB', (19, 13))
+        with patch.object(dino, 'unavailable_reason', return_value=''):
+            for inputs in ([image], [image, Image.new('L', (13, 19))]):
+                with self.assertRaises(HTTPException) as exc:
+                    server.infer(dino.WHU, inputs, [])
+                self.assertEqual(exc.exception.status_code, 422)
+
+    def test_whu_seven_classes_and_sar_input(self):
+        image = Image.new('RGB', (19, 13))
+        sar = Image.new('L', image.size, 128)
+        with patch.object(dino, 'unavailable_reason', return_value=''), \
+                patch.object(dino, 'predict', return_value=np.full((13, 19), 3, np.uint8)) as predict:
+            result = server.infer(dino.WHU, [image, sar], ['opt.png', 'sar.png'])
+        predict.assert_called_once_with(dino.WHU, image, sar)
+        classes = result['data']['classes']
+        self.assertEqual(len(classes), 7)
+        self.assertEqual(classes[3]['label_zh'], '水体')
+        self.assertEqual(classes[3]['pixels'], 247)

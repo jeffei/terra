@@ -136,6 +136,8 @@ input[type=range] {accent-color:var(--active)}
 .lc-settings select {margin-top:10px;font-size:14px;overflow:hidden;text-overflow:ellipsis}
 .lc-settings .model-note,.lc-side #analysis-result p,.lc-side summary {font-size:13px;line-height:1.6;color:var(--muted);margin:8px 0 12px}
 .lc-tools,.lc-tools .uploads {margin:0;gap:8px;justify-content:space-between}
+.lc-tools.lc-sar {margin-top:8px}
+.lc-sar span {font-size:12px;overflow-wrap:anywhere;color:var(--muted)}
 .lc-tools button,.lc-side #exports button {font-size:13px;padding:8px 12px;white-space:nowrap}
 .lc-side .run {width:100%;margin:12px 0 0;box-shadow:none;padding:11px}
 .lc-side #run-status {margin:10px 0 0;font-size:13px;min-height:0;overflow-wrap:anywhere}
@@ -205,8 +207,8 @@ input[type=range] {accent-color:var(--active)}
 .cd-workspace .lc-strip small {display:block;font-size:12px;color:var(--active)}
 .cd-workspace .lc-samples {border-top:1px solid var(--line)}
 #cd-downloads {display:flex;gap:12px}
-#cd-pending .analysis-pending {padding:12px 0}
-#cd-pending dl {font-size:12px}
+.lc-settings .analysis-pending {padding:12px 0}
+.lc-settings .analysis-pending dl {font-size:12px}
 #cd-stats table {width:100%;font-size:13px;border-collapse:collapse}
 #cd-stats td {padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #cd-stats td:last-child {text-align:right;color:var(--active)}
