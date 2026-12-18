@@ -1,3 +1,4 @@
+import {changeDinoSamples} from './changedino-samples.js?v=4';
 import {
   originalRegions,
   formatPhysicalArea,
@@ -9,18 +10,17 @@ const $ = (id) => document.getElementById(id);
 
 const SECOND_SAMPLE = {
   id: 'second00004', name: 'SECOND 00004 · 植被转为非植被地表',
-  detector: 'mambascd-tiny', segModel: 'SECOND',
+  model: 'mambascd-tiny', segModel: 'SECOND', recommendation: 'MambaSCD-Tiny',
   files: ['assets/samples/second_00004/T1.png', 'assets/samples/second_00004/T2.png'],
 };
 
 const SAMPLES = [
   SECOND_SAMPLE,
+  ...changeDinoSamples.map(s => ({...s, segModel: 'segformer-loveda'})),
   {
-    id: 'levir00',
+    id: 'levir00', model: 'changeformer', segModel: 'segformer-loveda', recommendation: 'ChangeFormer V6',
     name: 'LEVIR-CD+ 00 · 成片住宅新建（0.5 m/px）',
-    detector: 'changeformer',
-    segModel: 'segformer-loveda',
-    gsd: 0.5,
+    gsdMeters: 0.5,
     files: ['assets/samples/levir_00_pre.jpg', 'assets/samples/levir_00_post.jpg'],
     dates: ['前期 T1', '后期 T2'],
   },
@@ -57,13 +57,17 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export function initSemanticChangeApp({ openMapPicker }) {
+export function initSemanticChangeApp({ openMapPicker, onCatalog }) {
   const root = $('app-semantic-cd');
   if (!root) return;
 
   const sampleSelect = $('scd-sample');
-  SAMPLES.forEach((s, i) => sampleSelect.add(new Option(s.name, String(i))));
+  SAMPLES.forEach((s, i) => sampleSelect.add(new Option(s.name + ' · ' + s.recommendation, String(i))));
 
+  const custom = new Option('自选影像', '');
+  custom.disabled = custom.hidden = true;
+  sampleSelect.add(custom);
+  let activeSample = null;
   let modelCatalog = [];
   let slots = [null, null]; // { file, img, name, geoMeta, date }
   let busy = false;
@@ -115,6 +119,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
       if (!resp.ok) return;
       const data = await resp.json();
       modelCatalog = Array.isArray(data.models) ? data.models : [];
+      onCatalog(modelCatalog);
       const mamba = modelCatalog.find(m => m.id === 'mambascd-tiny');
       if (mamba) modelCatalog.push({...mamba, id: 'SECOND', task: 1, name: 'MambaSCD-Tiny · SECOND 双时相地类', desc: '使用双时相语义头，只在 MambaSCD 检出的变化范围内提供地类。'});
       populateModelSelect($('scd-detector'), modelCatalog.filter((m) => m.task === 0));
@@ -180,13 +185,15 @@ export function initSemanticChangeApp({ openMapPicker }) {
     });
   }
 
-  function updateControls() {
-    const bothLoaded = Boolean(slots[0] && slots[1]);
-    const sameSize = bothLoaded &&
+  function matchingPair() {
+    return slots[0] && slots[1] &&
       slots[0].img.naturalWidth === slots[1].img.naturalWidth &&
       slots[0].img.naturalHeight === slots[1].img.naturalHeight;
-    $('scd-run').disabled = busy || !sameSize;
-    ['scd-sample', 'scd-file-t1', 'scd-file-t2', 'scd-map-t1', 'scd-map-t2', 'scd-detector', 'scd-seg-model', 'scd-mode', 'scd-gsd'].forEach((id) => {
+  }
+
+  function updateControls() {
+    $('scd-run').disabled = busy || !matchingPair();
+    ['scd-sample', 'scd-upload-t1', 'scd-upload-t2', 'scd-file-t1', 'scd-file-t2', 'scd-map-t1', 'scd-map-t2', 'scd-detector', 'scd-seg-model', 'scd-mode', 'scd-gsd'].forEach((id) => {
       $(id).disabled = busy;
     });
     const hasResult = Boolean(result);
@@ -214,9 +221,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
   function renderStandbyStage() {
     const stage = $('scd-stage');
     stage.replaceChildren();
-    if (slots[0] && slots[1]) {
-      const sameSize = slots[0].img.naturalWidth === slots[1].img.naturalWidth &&
-        slots[0].img.naturalHeight === slots[1].img.naturalHeight;
+    if (slots[0] || slots[1]) {
       const geo = effectiveGeoMeta();
       const box = document.createElement('div');
       box.className = 'scd-preview-pair';
@@ -226,6 +231,11 @@ export function initSemanticChangeApp({ openMapPicker }) {
         const head = document.createElement('div');
         head.className = 'scd-pane-head';
         head.textContent = i === 0 ? '前期基准 (T1)' : '后期现势 (T2)';
+        if (!slots[i]) {
+          card.append(head, '等待载入影像');
+          box.append(card);
+          return;
+        }
         const im = document.createElement('img');
         im.src = slots[i].img.src;
         im.alt = head.textContent;
@@ -233,7 +243,9 @@ export function initSemanticChangeApp({ openMapPicker }) {
         box.append(card);
       });
       stage.append(box);
-      if (!sameSize) {
+      if (!slots[0] || !slots[1]) {
+        setStatus('请继续载入' + (slots[0] ? '后期 T2' : '前期 T1') + ' 影像。');
+      } else if (!matchingPair()) {
         setStatus('两期影像尺寸不一致，请更换尺寸匹配的影像或在同一地图视野重新截取。', true);
       } else {
         const geoHint = geo?.bounds
@@ -249,8 +261,7 @@ export function initSemanticChangeApp({ openMapPicker }) {
     stage.append(empty);
   }
 
-  async function setSlot(idx, file, geoMeta = null, date = null) {
-    $('second-truth').hidden = true;
+  async function readSlot(file, geoMeta = null, date = null) {
     if (file.size > 20 * 1024 * 1024) {
       throw new Error('影像超过 20 MB，请裁剪后重试。');
     }
@@ -260,13 +271,42 @@ export function initSemanticChangeApp({ openMapPicker }) {
       if (Math.max(img.naturalWidth, img.naturalHeight) > 4096) {
         throw new Error('请上传长边不超过 4096 像素的影像。');
       }
-      slots[idx] = { file, img, name: file.name, geoMeta, date, url };
-      syncGsdInput();
-      updateSlotMeta();
-      clearResult();
+      return { file, img, name: file.name, geoMeta, date, url };
     } catch (err) {
       URL.revokeObjectURL(url);
       throw err;
+    }
+  }
+
+  function replaceSlots(next, sample = null) {
+    slots.forEach((slot, i) => {
+      if (slot && slot !== next[i]) URL.revokeObjectURL(slot.url);
+    });
+    slots = next;
+    activeSample = sample;
+    sampleSelect.value = sample ? String(SAMPLES.indexOf(sample)) : '';
+    $('second-truth').hidden = sample?.id !== 'second00004';
+    syncGsdInput();
+    updateSlotMeta();
+    clearResult();
+  }
+
+  async function loadCustom(idx, file, geoMeta) {
+    if (busy) return;
+    busy = true;
+    updateControls();
+    try {
+      const slot = await readSlot(file, geoMeta);
+      const next = activeSample ? [null, null] : [...slots];
+      if (activeSample || slots[idx]?.geoMeta) $('scd-gsd').value = '';
+      next[idx] = slot;
+      replaceSlots(next);
+      if (matchingPair()) $('scd-source').open = false;
+    } catch (err) {
+      setStatus(err.message, true);
+    } finally {
+      busy = false;
+      updateControls();
     }
   }
 
@@ -277,28 +317,39 @@ export function initSemanticChangeApp({ openMapPicker }) {
     updateControls();
     setStatus('正在载入双时相样例…');
     try {
+      await catalogReady;
       const loaded = await Promise.all(s.files.map(async (u) => {
         const resp = await fetch(u);
         if (!resp.ok) throw new Error('样例影像加载失败。');
         const blob = await resp.blob();
         return new File([blob], u.split('/').pop(), { type: blob.type || 'image/jpeg' });
       }));
-      const sampleGeo = s.gsd ? {
-        crs: null, bounds: null, gsdMetersX: s.gsd, gsdMetersY: s.gsd, calibrated: true,
-        sourceLabel: `数据集标称分辨率 (${s.gsd} m/px)`,
+      const sampleGeo = s.gsdMeters ? {
+        crs: null, bounds: null, gsdMetersX: s.gsdMeters, gsdMetersY: s.gsdMeters, calibrated: true,
+        sourceLabel: `数据集标称分辨率 (${s.gsdMeters} m/px)`,
       } : null;
-      await setSlot(0, loaded[0], sampleGeo, s.dates?.[0] || null);
-      await setSlot(1, loaded[1], sampleGeo, s.dates?.[1] || null);
-      $('scd-gsd').value = s.gsd ?? '';
-      $('second-truth').hidden = s.id !== 'second00004';
-      const detOpt = [...$('scd-detector').options].find((o) => o.value === s.detector && !o.disabled);
-      const segOpt = [...$('scd-seg-model').options].find((o) => o.value === s.segModel && !o.disabled);
-      if (detOpt) $('scd-detector').value = s.detector;
-      if (segOpt) $('scd-seg-model').value = s.segModel;
+      const next = [];
+      try {
+        for (const file of loaded) next.push(await readSlot(file, sampleGeo, s.dates?.[next.length]));
+      } catch (err) {
+        next.forEach(slot => URL.revokeObjectURL(slot.url));
+        throw err;
+      }
+      $('scd-gsd').value = s.gsdMeters ?? '';
+      replaceSlots(next, s);
+      $('scd-source').open = false;
+      const missing = [];
+      for (const [select, id, name] of [
+        [$('scd-detector'), s.model, '变化检出'],
+        [$('scd-seg-model'), s.segModel, '地物分割'],
+      ]) {
+        if ([...select.options].some(o => o.value === id && !o.disabled)) select.value = id;
+        else missing.push(name);
+      }
       updateModelNotes();
-      syncGsdInput();
-      renderStandbyStage();
+      if (missing.length) setStatus('推荐的' + missing.join('、') + '模型暂不可用，请手动选择其他模型。', true);
     } catch (err) {
+      sampleSelect.value = activeSample ? String(SAMPLES.indexOf(activeSample)) : '';
       setStatus(err.message, true);
     } finally {
       busy = false;
@@ -723,10 +774,16 @@ export function initSemanticChangeApp({ openMapPicker }) {
   }
 
   async function runSemanticChange() {
-    if (busy || !slots[0] || !slots[1]) return;
+    if (busy || !matchingPair()) return;
     busy = true;
-    updateControls();
-    setStatus('正在执行变化检出与双时相语义联判…');
+    clearResult();
+    $('scd-source').open = false;
+    const bar = $('scd-running');
+    const models = ['scd-detector', 'scd-seg-model'].map(id => $(id).selectedOptions[0].textContent);
+    bar.querySelector('strong').textContent = models.join(' + ') + ' · 正在联判…';
+    bar.hidden = false;
+    $('scd-run').textContent = '联判中…';
+    setStatus('正在执行变化检出与双时相地物分割，请稍候。');
     try {
       const form = new FormData();
       form.append('files', slots[0].file, slots[0].name);
@@ -763,8 +820,11 @@ export function initSemanticChangeApp({ openMapPicker }) {
       renderInspector();
       setStatus(result.summary);
     } catch (err) {
+      clearResult();
       setStatus(err.message, true);
     } finally {
+      bar.hidden = true;
+      $('scd-run').textContent = '开始语义变化联判';
       busy = false;
       updateControls();
     }
@@ -772,21 +832,15 @@ export function initSemanticChangeApp({ openMapPicker }) {
 
   // Event bindings
   sampleSelect.onchange = () => loadSample(Number(sampleSelect.value));
-  $('scd-file-t1').onchange = async (e) => {
-    const f = e.target.files[0];
-    e.target.value = '';
-    if (f) { try { await setSlot(0, f); renderStandbyStage(); updateControls(); } catch (err) { setStatus(err.message, true); } }
-  };
-  $('scd-file-t2').onchange = async (e) => {
-    const f = e.target.files[0];
-    e.target.value = '';
-    if (f) { try { await setSlot(1, f); renderStandbyStage(); updateControls(); } catch (err) { setStatus(err.message, true); } }
-  };
-  $('scd-map-t1').onclick = () => openMapPicker(null, async (cap) => {
-    try { await setSlot(0, cap.file, cap.geoMeta || null); renderStandbyStage(); updateControls(); } catch (err) { setStatus(err.message, true); }
-  });
-  $('scd-map-t2').onclick = () => openMapPicker(null, async (cap) => {
-    try { await setSlot(1, cap.file, cap.geoMeta || null); renderStandbyStage(); updateControls(); } catch (err) { setStatus(err.message, true); }
+  ['t1', 't2'].forEach((key, idx) => {
+    const input = $('scd-file-' + key);
+    $('scd-upload-' + key).onclick = () => input.click();
+    input.onchange = () => {
+      const file = input.files[0];
+      input.value = '';
+      if (file) loadCustom(idx, file);
+    };
+    $('scd-map-' + key).onclick = () => openMapPicker(null, cap => loadCustom(idx, cap.file, cap.geoMeta));
   });
   $('scd-gsd').oninput = () => {
     if (result) {

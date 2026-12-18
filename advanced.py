@@ -295,7 +295,7 @@ def _paddlers_classes(seg_model_id):
 
 def _classify_transition(t1_info, t2_info, detector):
     r1, r2 = t1_info['role'], t2_info['role']
-    learned_cd = detector in {dino_rs.CHANGE, mambascd.MODEL_ID, 'changeformer', 'paddlers:changeformer-levircd', 'paddlers:bit-levircd'}
+    learned_cd = detector in {*dino_rs.CHANGE_MODELS, mambascd.MODEL_ID, 'changeformer', 'paddlers:changeformer-levircd', 'paddlers:bit-levircd'}
     if 'ignore' in (r1, r2):
         cat = 'unclassified'
     elif 'cloud' in (r1, r2) or 'shadow' in (r1, r2):
@@ -353,7 +353,7 @@ def semantic_change(
 
     if detector == mambascd.MODEL_ID:
         change_mask, t1_map, t2_map = mambascd.predict(w1, w2)
-    elif detector == dino_rs.CHANGE:
+    elif detector in dino_rs.CHANGE_MODELS:
         change_mask = dino_rs.predict(detector, w1, w2)
     elif detector == 'changeformer':
         if not changeformer_weight or not Path(changeformer_weight).is_file():
@@ -536,6 +536,7 @@ def advanced_router(lock, model_ids, changeformer_weight=None, seg_change_ids=No
         info['changeformerAvailable'] = cf_ckpt.is_file()
         info['semanticChangeAvailable'] = True
         info['mmDinoReason'] = dino_rs.unavailable_reason(dino_rs.SEG)
+        info['whuReason'] = dino_rs.unavailable_reason(dino_rs.WHU)
         info['segEarthReason'] = segearth.unavailable_reason()
         return info
 
@@ -570,27 +571,38 @@ def advanced_router(lock, model_ids, changeformer_weight=None, seg_change_ids=No
             lock.release()
 
     @router.post('/{action}')
-    def run(action: str, file: UploadFile = File(...), points: str = Form('[]'), model: str = Form('segformer-loveda')):
+    def run(action: str, file: UploadFile = File(...), points: str = Form('[]'),
+            model: str = Form('segformer-loveda'), sar: UploadFile = File(None)):
+        local_segmenter = action == 'classify' and model in (segearth.MODEL_ID, dino_rs.SEG, dino_rs.WHU)
         if action not in {'classify', 'refine'}:
             raise HTTPException(404)
-        if action == 'classify' and model not in model_ids and model not in (segearth.MODEL_ID, dino_rs.SEG):
+        if action == 'classify' and model not in model_ids and not local_segmenter:
             raise HTTPException(422, '不支持的分类模型。')
         if not lock.acquire(blocking=False):
             raise HTTPException(429, '本机正在推理，请稍后再试。')
         try:
             image = read_rgb(file)
-            if action == 'classify' and model in (segearth.MODEL_ID, dino_rs.SEG):
+            if local_segmenter:
                 def progress(stage):
                     if inference_state is not None:
                         inference_state.update(stage=stage, model=model)
-                segmenter = dino_rs if model == dino_rs.SEG else segearth
-                labels, classes = segmenter.segment(image, progress)
+                if model == dino_rs.WHU:
+                    if sar is None:
+                        raise HTTPException(422, 'WHU 初判需要配套的 SAR 影像。')
+                    radar = read_rgb(sar).convert('L')
+                    if radar.size != image.size:
+                        raise HTTPException(422, '光学与 SAR 影像尺寸必须一致，请先配准。')
+                    progress('MM-DINO · WHU 光学与 SAR 联合分割中')
+                    labels, classes = dino_rs.predict(model, image, radar), dino_rs.WHU_CLASSES
+                else:
+                    segmenter = dino_rs if model == dino_rs.SEG else segearth
+                    labels, classes = segmenter.segment(image, progress)
                 return {'labels': png(labels), 'classes': classes, 'model': model}
             return classify(image, model_ids[model]) if action == 'classify' else refine(image, points)
         except (ImportError, FileNotFoundError) as exc:
             raise HTTPException(503, f'缺少模型或运行依赖，请检查本机模型安装。{exc}')
         finally:
-            if action == 'classify' and model in (segearth.MODEL_ID, dino_rs.SEG) and inference_state is not None:
+            if local_segmenter and inference_state is not None:
                 inference_state['stage'] = '空闲'
             lock.release()
     return router

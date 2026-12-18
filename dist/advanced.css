@@ -26,8 +26,8 @@
 .scd-backend-warn{margin:0 0 12px;padding:10px 14px;border-radius:8px;border:1px solid #8a4336;background:#2f1713;color:#ffb4a2;font-size:13px}
 .scd-backend-warn code{padding:1px 5px;border-radius:4px;background:#190c0a;color:#ffd8ce}
 .scd-toggle{display:inline-flex;align-items:center;gap:6px;color:#b8d2e0;font-size:12px;cursor:pointer}
-.scd-slot-group{margin:10px 0;padding:10px;border-radius:8px;background:#0b151e;border:1px solid #213443;display:flex;flex-direction:column;gap:6px}
-.scd-slot-group .upload{margin:0}
+.scd-slot-group{margin:10px 0;padding:10px;border-radius:8px;background:#0b151e;border:1px solid #213443;display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:8px}
+.scd-slot-group small{grid-column:1/-1}
 .scd-slot-meta{font:11px monospace;color:#7892a3;overflow-wrap:anywhere}
 .scd-slot-meta.ready{color:#6de6e9}
 .scd-stage{background:#070e14;border:1px solid #203240;border-radius:8px;margin:12px 0;padding:12px;min-height:360px;display:flex;align-items:center;justify-content:center}
@@ -74,7 +74,12 @@
 #app-semantic-cd .viewer {position:static}
 #app-semantic-cd [hidden] {display:none}
 .scd-demo-controls {display:flex;align-items:center;flex-wrap:wrap;gap:16px 28px;margin:16px 0 20px;padding:16px;border:1px solid var(--line);border-radius:10px}
-.scd-demo-controls label {flex:1 1 265px}
+.scd-demo-controls>label {flex:1 1 220px;min-width:0}
+#scd-source>div {width:min(390px,calc(100vw - 64px))}
+@media(max-width:1150px) {
+  #scd-source[open] {flex-basis:100%}
+  #scd-source>div {position:static;width:100%}
+}
 .scd-demo-controls select {margin-bottom:0}
 #scd-leading small {display:block}
 #scd-leading small {color:var(--muted);margin:4px 0}
@@ -114,6 +119,8 @@
 .ref-view .stage {display:grid;place-items:center;min-height:220px;border-radius:6px}
 .ref-view .stage:not(.native) canvas {width:min(100%,var(--ref-fit-width));height:auto;max-height:none}
 .ref-view .stage.native {display:block}
+:is(#ref-running,#scd-running):not([hidden]) {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;color:var(--active);font-size:14px}
+:is(#ref-running,#scd-running) progress {width:144px;accent-color:var(--active)}
 .ref-review .buttons {justify-content:flex-start}
 #ref-progress {border-bottom:1px solid var(--line);padding-bottom:12px;font-variant-numeric:tabular-nums}
 .ref-results {margin-top:12px}

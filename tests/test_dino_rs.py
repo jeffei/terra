@@ -34,11 +34,16 @@ class DinoTests(unittest.TestCase):
         image = Image.new('RGB', (19, 13))
         mask = np.ones((13, 19), bool)
         labels = mask.astype(np.uint8)
-        with patch.object(dino, 'predict', side_effect=[mask, labels, labels*3]) as predict:
-            result = advanced.semantic_change(image, image, dino.CHANGE, dino.SEG, 'detail', None)
-        self.assertEqual([c.args[0] for c in predict.call_args_list], [dino.CHANGE, dino.SEG, dino.SEG])
-        self.assertEqual(result['regionCount'], 1)
-        self.assertEqual(len(result['classes']), 6)
+        for model in ('changedino-sysu', 'changedino-levir', 'changedino-whu'):
+            with self.subTest(model=model), patch.object(dino, 'unavailable_reason', return_value=''), \
+                    patch.object(dino, 'predict', side_effect=[mask, mask, labels, labels*3]) as predict:
+                self.assertEqual(server.MODEL_BY_ID[model]['task'], 0)
+                detection = server.infer(model, [image, image], ['t1.png', 't2.png'])
+                self.assertEqual(detection['data']['changedPixelFraction'], 1)
+                result = advanced.semantic_change(image, image, model, dino.SEG, 'detail', None)
+                self.assertEqual([c.args[0] for c in predict.call_args_list], [model, model, dino.SEG, dino.SEG])
+                self.assertEqual(result['regionCount'], 1)
+                self.assertEqual(len(result['classes']), 6)
 
     def test_mamba_detector_respects_selected_segmentation(self):
         image = Image.new('RGB', (19, 13))
@@ -79,3 +84,20 @@ class DinoTests(unittest.TestCase):
         self.assertEqual(len(classes), 7)
         self.assertEqual(classes[3]['label_zh'], '水体')
         self.assertEqual(classes[3]['pixels'], 247)
+
+    def test_refinement_whu_pair_validation_and_labels(self):
+        endpoint = next(route.endpoint for route in server.app.routes
+                        if route.path == '/api/advanced/{action}')
+        optical = Image.new('RGB', (19, 13))
+        radar = Image.new('RGB', optical.size, (128, 128, 128))
+        with patch.object(advanced, 'read_rgb', side_effect=lambda im: im), \
+                patch.object(dino, 'predict', return_value=np.zeros((13, 19), np.uint8)) as predict:
+            for invalid in (None, radar.resize((13, 19))):
+                with self.assertRaises(HTTPException) as exc:
+                    endpoint('classify', optical, model=dino.WHU, sar=invalid)
+                self.assertEqual(exc.exception.status_code, 422)
+            predict.assert_not_called()
+            result = endpoint('classify', optical, model=dino.WHU, sar=radar)
+            predict.assert_called_once_with(dino.WHU, optical, radar.convert('L'))
+            self.assertEqual(result['classes'], dino.WHU_CLASSES)
+            self.assertEqual(result['model'], dino.WHU)

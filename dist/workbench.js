@@ -1,3 +1,4 @@
+import {changeDinoSamples} from './changedino-samples.js?v=4';
 import {changeLayout, resetChangeView, showChangeView} from './change-layout.js';
 import {landcoverLayout, setupSamplePages, previewLandcover, showLandcover} from './landcover.js?v=3';
 import {backendRun,canvasFor} from './engine.js?v=12';
@@ -29,6 +30,7 @@ const samples=[
 [
   {name:'LEVIR-CD · 建筑新增变化 ① (前期→后期)',model:'changeformer',recommendation:'ChangeFormer V6',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_00_pre.jpg','assets/samples/levir_00_post.jpg']},
   {name:'SECOND · 00004 地物变化（MambaSCD-Tiny）',model:'mambascd-tiny',recommendation:'MambaSCD-Tiny',files:['assets/samples/second_00004/T1.png','assets/samples/second_00004/T2.png']},
+  ...changeDinoSamples,
   {name:'LEVIR-CD · Test50 典型片区 (GeoView)',model:'changeformer',recommendation:'ChangeFormer V6',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/geoview/levircd_test50_t1.png','assets/samples/geoview/levircd_test50_t2.png']},
   {name:'LEVIR-CD · 建筑变化 ② (前期→后期)',model:'changeformer',recommendation:'ChangeFormer V6',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_02_pre.jpg','assets/samples/levir_02_post.jpg']},
   {name:'LEVIR-CD · 纯林地无建筑对照 (零误报验证)',model:'changeformer',recommendation:'ChangeFormer V6',dates:['前期 T1','后期 T2'],gsdMeters:0.5,files:['assets/samples/levir_01_pre.jpg','assets/samples/levir_01_post.jpg']},
@@ -550,8 +552,8 @@ async function loadSample(index){
       sourceLabel: `数据集标称分辨率 (${s.gsdMeters} m/px · 无地理坐标)`,
     } : null;
     loaded.forEach((image,i)=>{ image.sourceInfo = {type:'sample', sample:s.name, acquisitionDate:s.dates?.[i] || null, geoMeta: sampleGeo}; });
-    if (s.model === 'cva-otsu') el('cva-threshold').value = 'cva-otsu';
     if (s.model && [...el('model-select').options].some(o=>o.value===s.model && !o.disabled)) {
+      if (s.model === 'cva-otsu') el('cva-threshold').value = 'cva-otsu';
       el('model-select').value=s.model; el('model-select').onchange();
     }
     if (s.model === 'mm-dino-whu' && !usesWhu()) loaded.splice(1);

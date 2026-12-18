@@ -9,10 +9,16 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1] / 'weights/dinov3'
 CHANGE = 'changedino-sysu'
+CHANGE_MODELS = {
+    CHANGE: ('SYSU-CD 地物变化', 'sysu.pth'),
+    'changedino-levir': ('LEVIR-CD 建筑变化', 'levir.pth'),
+    'changedino-whu': ('WHU-CD 建筑变化', 'whu.pth'),
+}
 SEG = 'mm-dino-potsdam'
 WHU = 'mm-dino-whu'
 FILES = {WHU: ('MM-DINO', 'MMDINO_vitl16_lora_WHU_multi_e50_mIoU55.92.pth'),
-         CHANGE: ('ChangeDINO', 'sysu.pth'), SEG: ('MM-DINO', 'MMDINO_vitl16_lora_Potsdam_uni_e45_mIoU86.67.pth')}
+         **{key: ('ChangeDINO', filename) for key, (_, filename) in CHANGE_MODELS.items()},
+         SEG: ('MM-DINO', 'MMDINO_vitl16_lora_Potsdam_uni_e45_mIoU86.67.pth')}
 CLASSES = [
     dict(id=i, key=key, name=name, color=color, assignable=True)
     for i, (key, name, color) in enumerate([
@@ -47,7 +53,7 @@ def predict(model, *images):
     reason = unavailable_reason(model)
     if reason:
         raise FileNotFoundError(reason)
-    if len(images) != (2 if model in (CHANGE, WHU) else 1) or images[0].size != images[-1].size:
+    if len(images) != (2 if model in CHANGE_MODELS or model == WHU else 1) or images[0].size != images[-1].size:
         raise ValueError('请检查输入数量和影像尺寸')
     with tempfile.TemporaryDirectory() as tmp:
         for i, im in enumerate(images):
@@ -66,7 +72,7 @@ def load_model(model):
     import torch
     sys.path.insert(0, str(Path.cwd()))
     checkpoint = torch.load(str(ROOT / FILES[model][1]), map_location='cpu', weights_only=True, mmap=True)
-    if model == CHANGE:
+    if model in CHANGE_MODELS:
         from model.ChangeDINO import ChangeModel
         net = ChangeModel(device='cpu')
         state = checkpoint['network']
@@ -113,10 +119,10 @@ if __name__ == '__main__':
         xs = [to_tensor(t)[None] for t in tiles]
         for i in range(1 if model == WHU else len(xs)):
             xs[i] = normalize(xs[i], (.430, .411, .296), (.213, .156, .143))
-        logits = net._forward(*xs) if model == CHANGE else net(*xs)
+        logits = net._forward(*xs) if model in CHANGE_MODELS else net(*xs)
         if not torch.isfinite(logits).all():
             raise ValueError('模型输出包含非有限值')
         return logits.argmax(1)[0].numpy()
 
-    labels = tiled(images, 256 if model == CHANGE else 512, classify)
-    np.save(tmp / 'labels.npy', labels.astype(bool) if model == CHANGE else labels)
+    labels = tiled(images, 256 if model in CHANGE_MODELS else 512, classify)
+    np.save(tmp / 'labels.npy', labels.astype(bool) if model in CHANGE_MODELS else labels)

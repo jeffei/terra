@@ -42,3 +42,17 @@ SECOND 双时相样例来自 [作者发布的预处理数据](https://zenodo.org
 [武汉大学 WHU-OPT-SAR 原始数据集](https://github.com/AmberHen/WHU-OPT-SAR-dataset) · [512 × 512 切片镜像](https://huggingface.co/datasets/yedvvard/whu-opt-sar-partition512/tree/f0a89765482f0519696932a8a5a620deab216cd7)
 
 取自 `whu-opt-sar-512.zip` 的同名 `opt/` 和 `sar/` 文件，编号为 `NH49E005024_04_10`（城区与跨河桥梁）和 `NH50E007004_06_07`（田块与道路）。提取时校验 ZIP 条目 CRC。按 MM-DINO 的 WHU 读取方式保留光学图前三个波段和 SAR 单波段，不缩放，分别存为 `whu/opt-<编号>.png` 和 `whu/sar-<编号>.png`。镜像未附像素标注，未核实训练与测试划分，仅作推理演示。
+
+### ChangeDINO
+
+[ChangeDINO 官方仓库图 5](https://github.com/chingheng0808/ChangeDINO/blob/1870b2641b0eb83d367a484e53e023b578b26c1f/demo/levir_whu_plot.png) 出自 Cheng 与 Hsu 的 [ChangeDINO 论文](https://arxiv.org/abs/2511.16322)。选用第 2 行的 LEVIR-CD 和第 4 行的 WHU-CD，分别保存为 `changedino/levir-T1.png`、`changedino/levir-T2.png` 和 `changedino/whu-T1.png`、`changedino/whu-T2.png`。
+
+原图版为 1501 × 876 像素。以左上角为零点，T1、T2 的起始横坐标分别为 39、171，LEVIR-CD、WHU-CD 的起始纵坐标分别为 158、419。每幅裁出 124 × 124 像素，去除图框后用双三次插值缩放至 256 × 256。仅用于演示，图版经过重采样，未绑定地面分辨率，不能用于复现原始测试集精度。
+
+#### SYSU-CD 测试集 00761
+
+[数据集作者说明](https://github.com/liumency/SYSU-CD) · [公开镜像测试分片](https://huggingface.co/datasets/ericyu/SYSU_CD/blob/fa1aa2f7a050b015a03417b2ac45c34506c031b8/data/test-00000-of-00003-64a36a60d556358d.parquet)
+
+从上述分片的第 761 条记录（从 0 起算）直接提取同名 `00761.png` 的三个 PNG 字节流，分别保存为[前期影像](changedino/sysu-00761-imageA.png)、[后期影像](changedino/sysu-00761-imageB.png)和[人工标注](changedino/sysu-00761-label.png)。未裁剪、缩放或重新编码。原图为 256 × 256，标称地面分辨率 0.5 米/像素。分片 SHA-256 为 `1e60d11416b5b6824881e227de69ecb9b79a3b2474c7472240dedb7d5c121617`，与镜像 LFS 记录一致。此样例由 Terra 从测试集中选取。
+
+人工标注中 6,011 个像素为变化（255），59,525 个像素为未变化（0）。本机 ChangeDINO · SYSU-CD 预测 5,959 个变化像素，单图变化类 IoU 为 89.82%，仅用于核查该示例。

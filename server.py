@@ -80,9 +80,10 @@ MODELS = [
     {"id": mambascd.MODEL_ID, "task": 0, "backend": "torch",
      "name": "MambaSCD-Tiny · SECOND 地物变化",
      "desc": "联合识别变化区域与前后地类，适用于高分辨率已配准影像。"},
-    {"id": dino_rs.CHANGE, "task": 0, "backend": "torch",
-     "name": "ChangeDINO · SYSU-CD 地物变化",
-     "desc": "DINOv3 双时相二值检测，需预先配准。CPU 按 256 像素分块，耗时较长。"},
+    *[{"id": model_id, "task": 0, "backend": "torch",
+       "name": f"ChangeDINO · {label}",
+       "desc": "DINOv3 双时相二值检测，需预先配准。CPU 按 256 像素分块，耗时较长。"}
+      for model_id, (label, _) in dino_rs.CHANGE_MODELS.items()],
     {"id": "cva-otsu",       "task": 0, "backend": "torch",
      "name": "CVA + Otsu · 光谱差异变化检测（基线）",
      "desc": "无深度学习权重的传统光谱统计基线，适合跨传感器/水域/海岸变化初筛。"},
@@ -379,10 +380,10 @@ def infer(model_id: str, images: list[Image.Image], filenames: list[str], analys
                 probability = tiled_probability(img1, img2, changeformer_predictor(CF_WEIGHTS[model_id]))
                 res = building_change_result(probability, img2, MODEL_BY_ID[model_id]["name"], "ChangeFormer V6")
                 result_img, summary, rows, data = res["result_img"], res["summary"], res["rows"], res["data"]
-            elif model_id in (mambascd.MODEL_ID, dino_rs.CHANGE):
+            elif model_id == mambascd.MODEL_ID or model_id in dino_rs.CHANGE_MODELS:
                 name = MODEL_BY_ID[model_id]["name"]
                 state["stage"] = name + " 双时相推理中"
-                if model_id == dino_rs.CHANGE:
+                if model_id in dino_rs.CHANGE_MODELS:
                     mask = dino_rs.predict(model_id, img1, img2)
                 else:
                     mask, _, _ = mambascd.predict(img1, img2)

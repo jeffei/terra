@@ -1,11 +1,12 @@
 import {renderMapStudio, destroyMapStudio} from './map-view.js?v=13';
-import {initSemanticChangeApp} from './semantic-change.js?v=9';
+import {initSemanticChangeApp} from './semantic-change.js?v=15';
 const $ = id => document.getElementById(id);
 const canvas = $('view'), ctx = canvas.getContext('2d');
 const layer = document.createElement('canvas'), paint = layer.getContext('2d', {willReadFrequently:true});
 let file, image, labels, classes = [], points = [], masks = [], counts = [], previous, busy = false;
 
 let resultModel, source, stroke, initialLabels;
+let original = false;
 let highlightTimer, candidateTimer;
 const candidateEdges = new WeakMap();
 let vertices = [];
@@ -21,17 +22,20 @@ function classColor(id) {
 let samAvailable = true;
 function controls() {
   for (const id of ['file','sample-choice','map-input','model']) $(id).disabled = busy;
-  for (const row of $('stats').children) row.disabled = busy;
+  const locked = busy || original || !labels;
+  $('ref-original').disabled = busy || !labels || !!stroke || !!polygonDrag;
+  for (const row of $('stats').children) row.disabled = locked;
+  for (const id of ['export','preview-export','report']) $(id).disabled = busy || !labels;
   $('classify').disabled = busy || !image;
-  $('refine').disabled = busy || !labels || !samAvailable || !points.some(p=>p[2]);
-  $('clear').disabled = busy || !points.length;
-  $('candidate').disabled = busy || !masks.length;
-  $('apply').disabled = busy || !masks.length;
-  $('brush-apply').disabled = $('brush-clear').disabled = busy || !!stroke || !brushMask;
-  $('polygon-apply').disabled = busy || !!polygonDrag || !polygonClosed;
-  $('polygon-clear').disabled = busy || !!polygonDrag || !vertices.length;
-  $('undo').disabled = busy || !previous;
-  for (const id of ['point','edit-mode','assign','export','preview-export','report','opacity']) $(id).disabled = busy || !labels;
+  $('refine').disabled = locked || !samAvailable || !points.some(p=>p[2]);
+  $('clear').disabled = locked || !points.length;
+  $('candidate').disabled = locked || !masks.length;
+  $('apply').disabled = locked || !masks.length;
+  $('brush-apply').disabled = $('brush-clear').disabled = locked || !!stroke || !brushMask;
+  $('polygon-apply').disabled = locked || !!polygonDrag || !polygonClosed;
+  $('polygon-clear').disabled = locked || !!polygonDrag || !vertices.length;
+  $('undo').disabled = locked || !previous;
+  for (const id of ['point','edit-mode','assign','radius','opacity']) $(id).disabled = locked;
 }
 
 async function work(message, fn) {
@@ -70,10 +74,12 @@ function candidateEdge(mask) {
 
 function draw(highlight = null, pulse = false, reuseOverlay = false) {
   if (!image) return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.drawImage(image,0,0);
+  if (original || !labels) return;
   const mask = masks[Number($('candidate').value)];
   const scale = canvas.width/(canvas.getBoundingClientRect().width || canvas.width);
-  if (labels && !reuseOverlay) {
+  if (!reuseOverlay) {
     const overlay = paint.createImageData(canvas.width,canvas.height);
     const alpha = Math.round(Number($('opacity').value)*2.55);
     for (let i=0;i<labels.length;i++) {
@@ -86,7 +92,7 @@ function draw(highlight = null, pulse = false, reuseOverlay = false) {
     }
     paint.putImageData(overlay,0,0);
   }
-  if (labels) ctx.drawImage(layer,0,0);
+  ctx.drawImage(layer,0,0);
   if (mask) {
     const edge = candidateEdge(mask);
     ctx.save();
@@ -153,36 +159,56 @@ function statistics() {
   }
 }
 
+function clearResult() {
+  clearTimeout(highlightTimer);
+  clearTimeout(candidateTimer);
+  original = false;
+  $('ref-original').textContent = '查看原图';
+  initialLabels = labels = previous = stroke = resultModel = null;
+  classes = [];
+  counts = [];
+  clearPrompts();
+  $('assign').replaceChildren();
+  $('result-model').textContent = '';
+  $('stats').replaceChildren();
+  $('ref-progress').textContent='模型初判完成后，可在图上修正类别和边界。';
+  $('ref-stats-note').textContent='完成初判后可查看各类面积占比。';
+  $('ref-download').textContent='';draw();
+}
+
 async function loadFile(next, origin = {type:'upload'}) {
   if(next.size>20*1024*1024) throw Error('文件超过 20 MB。');
   const bitmap=await createImageBitmap(next);
   if(Math.max(bitmap.width,bitmap.height)>4096){bitmap.close();throw Error('请裁剪到长边 4096 像素以内。');}
-  image?.close();image=bitmap;file=next;source=origin;resultModel=null;$('result-model').textContent='';
+  image?.close();image=bitmap;file=next;source=origin;
   if (origin.type !== 'sample') $('sample-choice').selectedIndex = -1;
   canvas.width=layer.width=image.width;canvas.height=layer.height=image.height;
   canvas.style.setProperty('--ref-fit-width', (52 * image.width / image.height) + 'vh');
-  initialLabels=null;labels=null;previous=null;classes=[];clearPrompts();$('assign').replaceChildren();
   $('stage-empty').hidden = true;
   canvas.hidden = false;
   const originLabel = {upload:'本地影像', sample:origin.name, map_capture:'地图截取'}[origin.type];
   const dateLabel = origin.acquisitionDate || '采集日期未知';
   $('caption').textContent = [originLabel, file.name, dateLabel, image.width+' × '+image.height+' px'].join('  ·  ');
-  $('stats').replaceChildren();
-  $('ref-progress').textContent='模型初判完成后，可在图上修正类别和边界。';
-  $('ref-stats-note').textContent='完成初判后可查看各类面积占比。';
-  $('ref-download').textContent='';draw();
+  clearResult();
   return '影像已就绪，选择分类模型后点击“开始初判”。';
+}
+async function sampleFile(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw Error('示例加载失败。');
+  const blob = await res.blob();
+  return new File([blob], url.split('/').pop(), {type:blob.type});
 }
 async function sample() {
   const choice = $('sample-choice').selectedOptions[0];
+  await modelStatus;
   const recommended = [...$('model').options].find(o => o.value === choice.dataset.model);
-  if (recommended && !recommended.disabled) $('model').value = recommended.value;
-  const res = await fetch(choice.value);
-  if (!res.ok) throw Error('示例加载失败。');
-  const blob = await res.blob();
-  return loadFile(new File([blob], choice.value.split('/').pop(), {type:blob.type}), {
+  const input = await sampleFile(choice.value);
+  const message = await loadFile(input, {
     type:'sample', name:choice.textContent, acquisitionDate:choice.value.endsWith('shanghai-2019.jpg')?'2019-07-29':null
   });
+  if (!recommended || recommended.disabled) return '推荐的初判模型暂不可用，请手动选择其他模型。';
+  $('model').value = recommended.value;
+  return message;
 }
 $('sample-choice').onchange=()=>work('正在载入示例…',sample);
 $('file').onchange=e=>{const next=e.target.files[0];e.target.value='';if(next)work('正在读取影像…',()=>loadFile(next));};
@@ -209,7 +235,18 @@ $('map-input').onclick=()=>{
       center:capture.center,zoom:capture.zoom,mode:capture.mode,acquisitionDate:null,geoMeta:capture.geoMeta||null}));
   });
 };
-$('model').onchange=()=>{if(labels)$('status').textContent='已切换待运行模型。点击“开始初判”后更新当前分类图。';};
+$('model').onchange=()=>{
+  clearResult();
+  controls();
+  $('status').textContent = '已切换模型，点击“开始初判”生成分类图。';
+};
+$('ref-original').onclick=()=>{
+  original = !original;
+  $('ref-original').textContent = original ? '返回分类图' : '查看原图';
+  $('status').textContent = original ? '正在查看原图，返回分类图后可继续校正。' : '已返回分类图。';
+  draw();
+  controls();
+};
 $('zoom').onclick=()=>{
   const native=canvas.parentNode.classList.toggle('native');
   $('zoom').setAttribute('aria-pressed',String(native));
@@ -232,25 +269,36 @@ async function pixels(url) {
   return ids;
 }
 $('classify').onclick=()=>work('正在本机按 512 × 512 像素分块分类…',async()=>{
+  clearResult();
+  const runningBar = $('ref-running');
+  runningBar.querySelector('strong').textContent = $('model').selectedOptions[0].textContent + ' · 正在初判…';
+  runningBar.hidden = false;
+  $('classify').textContent = '初判中…';
   const slow = $('model').value === 'segearth-ov3';
   let running = true;
   if (slow) $('status').textContent = 'SegEarth-OV3 正在按原尺寸分块分类，每块约需数分钟…';
   const timer = slow && setInterval(async () => {
     try {
       const state = await (await fetch('/api/status')).json();
-      if (running && state.model === 'segearth-ov3' && state.stage !== '空闲') $('status').textContent = state.stage;
+      if (running && state.model === $('model').value && state.stage !== '空闲') $('status').textContent = state.stage;
     } catch {}
   }, 2000);
   let result;
-  try { result = await request('classify'); }
-  finally { running = false; clearInterval(timer); }
-  labels=await pixels(result.labels);initialLabels=labels.slice();classes=[...result.classes,pending];resultModel=result.model;$('result-model').textContent='当前结果 · '+$('model').selectedOptions[0].textContent;
-  previous=null;clearPrompts();$('assign').replaceChildren();
+  try {
+    result = await request('classify');
+    labels = await pixels(result.labels);
+  } finally {
+    running = false;
+    clearInterval(timer);
+    runningBar.hidden = true;
+    $('classify').textContent = '开始初判';
+  }
+  initialLabels=labels.slice();classes=[...result.classes,pending];resultModel=result.model;$('result-model').textContent='当前结果 · '+$('model').selectedOptions[0].textContent;
   classes.filter(c=>c.assignable).forEach(c=>$('assign').add(new Option(c.name,c.id)));
   statistics();draw();return '分类完成。可用 SAM 2 修边，或绘制多边形校正类别。';
 });
 canvas.onclick=e=>{
-  if (busy || !labels) return;
+  if (busy || original || !labels) return;
   const [x,y] = imagePosition(e);
   if ($('edit-mode').value !== 'sam' || points.length >= 64) return;
   points.push([x,y,Number($('point').value)]);
@@ -391,7 +439,7 @@ function hasPolygonArea(outline) {
 }
 
 canvas.ondblclick = e => {
-  if (busy || $('edit-mode').value !== 'polygon' || polygonClosed) return;
+  if (busy || original || !labels || $('edit-mode').value !== 'polygon' || polygonClosed) return;
   e.preventDefault();
   if (!hasPolygonArea(vertices)) {
     $('status').textContent = '请设置至少三个不在同一直线上的顶点。';
@@ -403,8 +451,9 @@ canvas.ondblclick = e => {
 };
 
 canvas.onpointerdown=e=>{
+  if (busy || original || !labels || e.button !== 0) return;
   if ($('edit-mode').value === 'polygon') {
-    if (busy || !labels || polygonDrag || e.button !== 0) return;
+    if (polygonDrag) return;
     const point = polygonPosition(e);
     const scale = canvas.width / canvas.getBoundingClientRect().width;
     const vertex = !polygonClosed ? -1 : vertices.findIndex(([x,y]) => Math.hypot(x-point[0],y-point[1]) <= 10*scale);
@@ -424,7 +473,7 @@ canvas.onpointerdown=e=>{
     return;
   }
   const mode = $('edit-mode').value;
-  if(busy || !labels || stroke || !['erase','brush'].includes(mode) || e.button!==0)return;
+  if(stroke || !['erase','brush'].includes(mode))return;
   e.preventDefault();canvas.setPointerCapture(e.pointerId);
   const draft = mode === 'brush';
   stroke={draft, id:draft ? 1 : pending.id, pointer:e.pointerId, before:draft ? brushMask : labels.slice(), last:imagePosition(e), radius:Number($('radius').value)};
@@ -523,7 +572,7 @@ function exportRaster(colored) {
 }
 $('export').onclick=()=>exportRaster(false);
 $('preview-export').onclick=()=>exportRaster(true);
-$('report').onclick=()=>download(new Blob([JSON.stringify({file:file.name,width:canvas.width,height:canvas.height,model:resultModel,source,tileSize:512,overlap:resultModel==='mm-dino-potsdam'?'边缘回移':resultModel==='segearth-ov3'?0:64,classes:classes.map(c=>({...c,pixels:counts[c.id],fraction:counts[c.id]/labels.length}))},null,2)],{type:'application/json'}),'_classes.json',$('report'));
+$('report').onclick=()=>download(new Blob([JSON.stringify({file:file.name,width:canvas.width,height:canvas.height,model:resultModel,source,tileSize:512,overlap:resultModel.startsWith('mm-dino-')?'边缘回移':resultModel==='segearth-ov3'?0:64,classes:classes.map(c=>({...c,pixels:counts[c.id],fraction:counts[c.id]/labels.length}))},null,2)],{type:'application/json'}),'_classes.json',$('report'));
 async function checkAdvancedStatus() {
   try {
     const res = await fetch('/api/advanced/status');
@@ -531,11 +580,11 @@ async function checkAdvancedStatus() {
     const info = await res.json();
     const mmDino = $('model').querySelector('option[value="mm-dino-potsdam"]');
     mmDino.disabled = Boolean(info.mmDinoReason);
-    if (info.mmDinoReason) mmDino.textContent += '（' + info.mmDinoReason + '）';
+    if (info.mmDinoReason) mmDino.title = info.mmDinoReason;
     const segEarth = $('model').querySelector('option[value="segearth-ov3"]');
     if (info.segEarthReason) {
       segEarth.disabled = true;
-      segEarth.textContent += '（' + info.segEarthReason + '）';
+      segEarth.title = info.segEarthReason;
     }
     samAvailable = Boolean(info.samAvailable);
     const samOption = $('edit-mode').querySelector('option[value="sam"]');
@@ -551,8 +600,19 @@ async function checkAdvancedStatus() {
     }
   } catch {}
 }
-checkAdvancedStatus();
-const semanticApp = initSemanticChangeApp({ openMapPicker });
+const modelStatus = checkAdvancedStatus();
+const semanticApp = initSemanticChangeApp({
+  openMapPicker,
+  onCatalog(models) {
+    for (const option of $('model').options) {
+      const entry = models.find(m => m.id === option.value);
+      if (entry) {
+        option.textContent = entry.name;
+        option.title = entry.unavailableReason || entry.desc;
+      }
+    }
+  },
+});
 
 const drawer = $('adv-sidebar');
 const backdrop = $('adv-backdrop');
